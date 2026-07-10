@@ -1,0 +1,2333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#12261E">
+<title>キャッシュレジ Pro｜イベント現金会計サポート</title>
+<style>
+:root{
+  --bg:#E9EDF0; --panel:#FFFFFF; --panel2:#F4F7F8; --line:#D8DEE3; --line2:#E7ECEF;
+  --ink:#1C2B33; --sub:#5C6B75; --faint:#8A98A1;
+  --green:#0E6B4E; --green-d:#0A5A41; --green-bg:#E3F1EB;
+  --amber:#B97A17; --amber-bg:#FBF0DC;
+  --red:#C43D3D; --red-bg:#FBE7E7;
+  --blue:#2A5D8F; --blue-bg:#E5EEF6;
+  --vfd-bg:#0C1F18; --vfd:#5CF2A6; --vfd-dim:#1E4434;
+  --hdr:#12261E;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --r:12px; --shadow:0 1px 3px rgba(20,40,35,.08),0 4px 14px rgba(20,40,35,.06);
+  --tap:48px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{font-size:16px;-webkit-text-size-adjust:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;
+  background:var(--bg); color:var(--ink); line-height:1.5;
+  padding-bottom:env(safe-area-inset-bottom);
+  -webkit-font-smoothing:antialiased;
+}
+body.modal-open{overflow:hidden} /* iOS: モーダル中に背面がスクロールしない */
+/* iPad/iOS: タップ遅延と誤ダブルタップズーム、長押しメニュー、文字選択を抑止 */
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;
+  touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+input,select,textarea{font-family:inherit;font-size:1rem;color:var(--ink)}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+:focus-visible{outline:3px solid #7FB8A0;outline-offset:2px;border-radius:6px}
+/* タッチ端末(iPad等)は小さいボタンのタップ領域を拡大 */
+@media (pointer:coarse){
+  .qty-ctl button,.ci-del,.icon-btn,.denom-row .cnt-ctl button{width:40px;height:40px}
+  .keep-ctl button{width:38px;height:38px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ── ヘッダー ── */
+.app-header{
+  background:var(--hdr); color:#F2F7F4;
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  position:sticky; top:0; z-index:50;
+}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand .logo{
+  width:34px;height:34px;border-radius:9px;flex:none;
+  background:linear-gradient(145deg,#1E4434,#0E6B4E);
+  display:grid;place-items:center;font-size:18px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.15);
+}
+.brand h1{font-size:1.02rem;font-weight:700;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand .sub{font-size:.68rem;color:#9DB8AB;letter-spacing:.14em;font-weight:600}
+.badge{
+  font-size:.78rem;font-weight:700;padding:6px 12px;border-radius:999px;white-space:nowrap;
+  display:flex;align-items:center;gap:6px;
+}
+.badge .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.badge.open{background:rgba(92,242,166,.15);color:#7FE8B4}
+.badge.open .dot{background:#5CF2A6;box-shadow:0 0 8px #5CF2A6}
+.badge.closed{background:rgba(255,255,255,.1);color:#B9C6C0}
+.badge.closed .dot{background:#8A98A1}
+.sync-chip{font-size:.72rem;font-weight:700;padding:5px 9px;border-radius:999px;display:flex;align-items:center;gap:5px;white-space:nowrap}
+.sync-chip .ic-svg{width:14px;height:14px}
+.sync-chip.ok{background:rgba(92,242,166,.15);color:#7FE8B4}
+.sync-chip.sync{background:rgba(255,255,255,.12);color:#B9C6C0}
+.sync-chip.err{background:rgba(196,61,61,.2);color:#F2ADAD}
+
+/* ── タブ ── */
+.tabs{
+  display:flex;background:#FFFFFF;border-bottom:1px solid var(--line);
+  position:sticky;top:calc(54px + env(safe-area-inset-top));z-index:49;
+  overflow-x:auto;scrollbar-width:none;
+}
+.tabs::-webkit-scrollbar{display:none}
+.tab-btn{
+  flex:1 0 auto;min-width:76px;min-height:var(--tap);
+  padding:8px 14px;font-size:.86rem;font-weight:600;color:var(--sub);
+  border-bottom:3px solid transparent;display:flex;flex-direction:column;align-items:center;gap:1px;
+}
+.tab-btn .ic{font-size:1.05rem;line-height:1}
+.tab-btn.active{color:var(--green);border-bottom-color:var(--green)}
+.tab-btn:active{background:var(--panel2)}
+
+main{max-width:1180px;margin:0 auto;padding:14px 14px 90px}
+.tab-page{display:none}
+.tab-page.active{display:block}
+
+/* ── カード ── */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);margin-bottom:14px;overflow:hidden}
+.card-h{padding:12px 16px;border-bottom:1px solid var(--line2);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.card-h h2{font-size:.95rem;font-weight:700;display:flex;align-items:center;gap:8px}
+.card-h .hint{font-size:.75rem;color:var(--faint)}
+.card-b{padding:14px 16px}
+.eyebrow{font-size:.68rem;font-weight:700;letter-spacing:.12em;color:var(--faint);text-transform:uppercase;margin-bottom:4px}
+
+/* ── ボタン ── */
+.btn{
+  min-height:var(--tap);padding:10px 18px;border-radius:10px;font-size:.95rem;font-weight:700;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  border:1px solid transparent;transition:transform .06s,filter .12s;user-select:none;-webkit-user-select:none;
+}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;pointer-events:none}
+.btn-primary{background:var(--green);color:#fff}
+.btn-primary:hover{background:var(--green-d)}
+.btn-ghost{background:var(--panel);border-color:var(--line);color:var(--ink)}
+.btn-ghost:hover{background:var(--panel2)}
+.btn-danger{background:var(--red);color:#fff}
+.btn-soft-danger{background:var(--red-bg);color:var(--red)}
+.btn-amber{background:var(--amber);color:#fff}
+.btn-blue{background:var(--blue-bg);color:var(--blue)}
+.btn-sm{min-height:36px;padding:5px 12px;font-size:.82rem;border-radius:8px}
+.btn-lg{min-height:56px;font-size:1.08rem;width:100%}
+.btn-block{width:100%}
+
+/* ── フォーム ── */
+.field{margin-bottom:12px}
+.field label{display:block;font-size:.8rem;font-weight:700;color:var(--sub);margin-bottom:5px}
+.input,select.input,textarea.input{
+  width:100%;min-height:var(--tap);padding:10px 12px;border:1.5px solid var(--line);
+  border-radius:10px;background:#fff;font-size:1rem;
+}
+.input:focus{border-color:var(--green);outline:none}
+.input.big-num{font-family:var(--mono);font-size:1.35rem;font-weight:700;text-align:right}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1;min-width:120px}
+
+/* ── VFD 客面表示風ディスプレイ(シグネチャ) ── */
+.vfd{
+  background:var(--vfd-bg);border-radius:12px;padding:12px 18px;
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.6),inset 0 0 0 1px #163427;
+  display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+}
+.vfd .lbl{color:#3E6B57;font-size:.7rem;font-weight:700;letter-spacing:.22em}
+.vfd .amt{
+  font-family:var(--mono);color:var(--vfd);font-size:2.1rem;font-weight:600;
+  text-shadow:0 0 12px rgba(92,242,166,.45);letter-spacing:.04em;font-variant-numeric:tabular-nums;
+}
+.vfd .amt.small{font-size:1.35rem}
+.vfd .amt.red{color:#FF8B7A;text-shadow:0 0 12px rgba(255,139,122,.4)}
+.vfd-sub{display:flex;gap:16px;color:#3E6B57;font-size:.75rem;font-family:var(--mono)}
+.vfd-sub b{color:#8FD9B4;font-weight:600}
+
+/* ── POSレイアウト ── */
+.pos-grid{display:grid;gap:14px}
+/* iPad縦(768px)から2カラム。カート列は追従(sticky)させ、商品タップ→合計/会計が常に見える */
+@media(min-width:760px){
+  .pos-grid{grid-template-columns:1fr minmax(330px,380px);align-items:start}
+  .pos-grid>div:last-child{position:sticky;top:calc(108px + env(safe-area-inset-top))}
+}
+@media(min-width:900px){.pos-grid{grid-template-columns:1fr 400px}}
+.prod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.prod-btn{
+  min-height:76px;border-radius:12px;padding:8px 10px;color:#fff;font-weight:700;
+  display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;
+  box-shadow:0 2px 5px rgba(20,40,35,.18),inset 0 -3px 0 rgba(0,0,0,.18);
+  transition:transform .06s;text-align:left;
+}
+.prod-btn:active{transform:scale(.95)}
+.prod-btn .nm{font-size:.86rem;line-height:1.25;word-break:break-all}
+.prod-btn .pr{font-family:var(--mono);font-size:.95rem;opacity:.95;align-self:flex-end}
+.prod-btn.free{background:repeating-linear-gradient(135deg,#42525C,#42525C 10px,#4B5C67 10px,#4B5C67 20px)}
+.prod-empty{color:var(--faint);font-size:.86rem;padding:20px 8px;text-align:center;grid-column:1/-1}
+
+/* カート */
+.cart-list{max-height:320px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.cart-item{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line2)}
+.cart-item .ci-name{flex:1;min-width:0;font-size:.9rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cart-item .ci-unit{font-size:.72rem;color:var(--faint);font-family:var(--mono)}
+.qty-ctl{display:flex;align-items:center;gap:2px}
+.qty-ctl button{
+  width:34px;height:34px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);
+  font-size:1.05rem;font-weight:700;color:var(--ink);display:grid;place-items:center;
+}
+.qty-ctl .q{width:30px;text-align:center;font-family:var(--mono);font-weight:700}
+.ci-amt{font-family:var(--mono);font-weight:700;width:76px;text-align:right;font-variant-numeric:tabular-nums}
+.ci-del{color:var(--red);font-size:1rem;width:34px;height:34px;display:grid;place-items:center;border-radius:8px}
+.ci-del:active{background:var(--red-bg)}
+.cart-total-row{display:flex;justify-content:space-between;padding:6px 0;font-size:.9rem;color:var(--sub)}
+.cart-total-row.grand{font-size:1.05rem;color:var(--ink);font-weight:700;border-top:2px solid var(--ink);margin-top:4px;padding-top:8px}
+.cart-total-row .num{font-variant-numeric:tabular-nums}
+
+/* ── テンキー ── */
+.numpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.numpad button{
+  min-height:54px;border-radius:10px;background:var(--panel);border:1px solid var(--line);
+  font-family:var(--mono);font-size:1.3rem;font-weight:700;box-shadow:0 1px 2px rgba(20,40,35,.08);
+}
+.numpad button:active{background:var(--panel2);transform:scale(.96)}
+.numpad button.fn{background:var(--panel2);color:var(--sub);font-size:1.05rem}
+.quick-cash{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.quick-cash button{
+  min-height:44px;border-radius:10px;font-weight:700;font-size:.92rem;font-family:var(--mono);
+  background:var(--blue-bg);color:var(--blue);border:1px solid #C6D8E8;
+}
+.quick-cash button.exact{background:var(--green-bg);color:var(--green);border-color:#BBDACB}
+.quick-cash button:active{transform:scale(.96)}
+
+/* 支払方法セグメント */
+.seg{display:flex;gap:8px;margin-bottom:12px}
+.seg button{flex:1;min-height:46px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--sub);font-weight:700;display:flex;align-items:center;justify-content:center;gap:7px;font-size:.95rem}
+.seg button.on{background:var(--green);color:#fff;border-color:var(--green)}
+.seg button:active{transform:scale(.97)}
+.seg button .ic-svg{width:18px;height:18px}
+
+/* スタッフ番号タッチログイン */
+.login-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:10px;margin-bottom:8px}
+.login-btn{min-height:80px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.login-btn .no{font-family:var(--mono);font-weight:800;font-size:1.35rem;color:var(--green)}
+.login-btn .nm{font-size:.86rem;font-weight:700}
+.login-btn.on{background:var(--green-bg);border-color:var(--green)}
+.login-btn:active{transform:scale(.96)}
+
+/* ── 金種トレー(シグネチャ) ── */
+.denom-tray{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.denom-row{
+  display:flex;align-items:center;gap:10px;padding:8px 12px;background:#fff;
+  border-bottom:1px solid var(--line2);
+}
+.denom-row:nth-child(even){background:#FAFBFC}
+.denom-row:last-child{border-bottom:none}
+.denom-chip{
+  width:58px;height:34px;flex:none;display:grid;place-items:center;
+  font-family:var(--mono);font-size:.78rem;font-weight:700;border-radius:6px;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.1);
+}
+.denom-chip.coin{width:38px;height:38px;border-radius:50%;margin:0 10px}
+.d10000{background:linear-gradient(160deg,#E8DCC8,#D9C6A4);color:#6B5426}
+.d5000{background:linear-gradient(160deg,#E3D6E8,#CBB7D6);color:#5C4370}
+.d2000{background:linear-gradient(160deg,#D6E8DC,#B7D6C2);color:#2E6647}
+.d1000{background:linear-gradient(160deg,#D7E4EE,#B9CFE0);color:#33586F}
+.d500{background:radial-gradient(circle at 35% 30%,#F0E6C8,#C9B26B);color:#6B5A20}
+.d100{background:radial-gradient(circle at 35% 30%,#EBF0F2,#B9C4CA);color:#4A5A63}
+.d50{background:radial-gradient(circle at 35% 30%,#EDF1F3,#BFC9CE);color:#4A5A63;position:relative}
+.d50::after,.d5c::after{content:"";position:absolute;width:9px;height:9px;border-radius:50%;background:#fff;box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
+.d10{background:radial-gradient(circle at 35% 30%,#D9B08C,#A9744C);color:#4F3117}
+.d5c{background:radial-gradient(circle at 35% 30%,#E6CE8E,#B99B4E);color:#5C4A18;position:relative}
+.d1{background:radial-gradient(circle at 35% 30%,#F1F4F6,#CDD5DA);color:#5C6B75}
+.denom-row .cnt-ctl{display:flex;align-items:center;gap:4px;margin-left:auto}
+.denom-row .cnt-ctl button{
+  width:38px;height:38px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);
+  font-size:1.1rem;font-weight:700;
+}
+.denom-row .cnt-ctl button:active{background:var(--line2)}
+.denom-row input.cnt{
+  width:64px;min-height:38px;text-align:center;font-family:var(--mono);font-size:1.05rem;font-weight:700;
+  border:1.5px solid var(--line);border-radius:9px;
+}
+.denom-row input.cnt:focus{border-color:var(--green);outline:none}
+.denom-row .line-amt{font-family:var(--mono);font-size:.85rem;color:var(--sub);width:88px;text-align:right;font-variant-numeric:tabular-nums;flex:none}
+.denom-foot{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;background:var(--panel2);border-top:1px solid var(--line)}
+.denom-foot .t-lbl{font-size:.82rem;font-weight:700;color:var(--sub)}
+.denom-foot .t-amt{font-family:var(--mono);font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* 差異表示 */
+.diff-banner{border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:700;margin-top:10px}
+.diff-banner.ok{background:var(--green-bg);color:var(--green)}
+.diff-banner.over{background:var(--amber-bg);color:var(--amber)}
+.diff-banner.short{background:var(--red-bg);color:var(--red)}
+.diff-banner .num{font-size:1.2rem}
+
+/* ── 統計 ── */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.stat{background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:10px 12px}
+.stat .s-lbl{font-size:.72rem;font-weight:700;color:var(--faint);letter-spacing:.06em}
+.stat .s-val{font-family:var(--mono);font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.stat .s-val.green{color:var(--green)}
+.stat .s-val.red{color:var(--red)}
+.bar-chart{display:flex;align-items:flex-end;gap:4px;height:130px;padding-top:8px}
+.bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.bar-col .bar{width:100%;background:linear-gradient(180deg,#2E9C74,var(--green));border-radius:4px 4px 0 0;min-height:2px}
+.bar-col .b-lbl{font-size:.6rem;color:var(--faint);font-family:var(--mono)}
+.bar-col .b-val{font-size:.62rem;color:var(--sub);font-family:var(--mono)}
+.rank-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line2)}
+.rank-row .rk{width:26px;height:26px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-size:.78rem;font-weight:700;color:var(--sub);flex:none}
+.rank-row .rk.top{background:var(--green);color:#fff}
+.rank-row .r-name{flex:1;font-size:.9rem;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank-row .r-qty{font-size:.78rem;color:var(--faint);font-family:var(--mono)}
+.rank-row .r-amt{font-family:var(--mono);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* ── 履歴 ── */
+.tx-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line2)}
+.tx-ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-size:1rem;flex:none}
+.tx-ic.sale{background:var(--green-bg)}
+.tx-ic.payin{background:var(--blue-bg)}
+.tx-ic.payout{background:var(--amber-bg)}
+.tx-ic.refund,.tx-ic.void{background:var(--red-bg)}
+.tx-main{flex:1;min-width:0}
+.tx-main .tx-t{font-size:.88rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tx-main .tx-s{font-size:.72rem;color:var(--faint);font-family:var(--mono)}
+.tx-amt{font-family:var(--mono);font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.tx-amt.minus{color:var(--red)}
+.tx-row.voided .tx-t,.tx-row.voided .tx-amt{text-decoration:line-through;opacity:.45}
+
+/* ── 集金 ── */
+.collect-progress{height:14px;background:var(--line2);border-radius:999px;overflow:hidden;margin:8px 0}
+.collect-progress .fill{height:100%;background:linear-gradient(90deg,#2E9C74,var(--green));border-radius:999px;transition:width .3s}
+.member-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line2)}
+.member-row .m-name{flex:1;font-weight:600;font-size:.92rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.member-row .m-amt{font-family:var(--mono);font-weight:700;width:82px;text-align:right;font-variant-numeric:tabular-nums}
+.paid-chip{font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--green-bg);color:var(--green)}
+
+/* ── 商品管理 ── */
+.color-swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatch{width:40px;height:40px;border-radius:10px;border:3px solid transparent;flex:none}
+.swatch.sel{border-color:var(--ink)}
+.plist-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line2)}
+.plist-row .p-dot{width:26px;height:26px;border-radius:8px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.plist-row .p-name{flex:1;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist-row .p-price{font-family:var(--mono);font-weight:700;width:90px;text-align:right}
+.icon-btn{width:38px;height:38px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;font-size:.95rem;flex:none}
+.icon-btn:active{background:var(--line2)}
+
+/* ── モーダル・トースト ── */
+.modal-ov{
+  position:fixed;inset:0;background:rgba(16,30,25,.55);z-index:100;
+  display:none;align-items:flex-end;justify-content:center;padding:0;
+  overscroll-behavior:contain;
+}
+@media(min-width:640px){.modal-ov{align-items:center;padding:20px}}
+.modal-ov.show{display:flex}
+.modal{
+  background:var(--panel);width:100%;max-width:520px;max-height:92vh;overflow-y:auto;
+  border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:0 -8px 40px rgba(0,0,0,.3);
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+}
+@supports(max-height:92dvh){.modal{max-height:92dvh}} /* iOS: URLバー可変高に追随 */
+@media(min-width:640px){.modal{border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.35)}}
+.modal h3{font-size:1.05rem;font-weight:700;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.modal .close-x{width:36px;height:36px;border-radius:50%;background:var(--panel2);font-size:1rem;display:grid;place-items:center}
+#toast{
+  position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+  background:var(--ink);color:#fff;padding:11px 20px;border-radius:12px;font-size:.88rem;font-weight:600;
+  opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:200;max-width:90vw;text-align:center;
+  box-shadow:0 8px 24px rgba(0,0,0,.3);
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.err{background:var(--red)}
+
+/* クローズウィザード */
+.wizard-steps{display:flex;gap:6px;margin-bottom:14px}
+.wstep{flex:1;text-align:center;font-size:.72rem;font-weight:700;color:var(--faint);padding:7px 4px;border-radius:8px;background:var(--panel2)}
+.wstep.on{background:var(--green);color:#fff}
+.wstep.done{background:var(--green-bg);color:var(--green)}
+.keep-row{display:grid;grid-template-columns:70px 1fr;gap:4px 10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line2)}
+.keep-detail{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:var(--mono);font-size:.82rem}
+.keep-detail .kd{padding:2px 8px;border-radius:6px}
+.kd.have{background:var(--panel2);color:var(--sub)}
+.kd.keep{background:var(--green-bg);color:var(--green);font-weight:700}
+.kd.pull{background:var(--amber-bg);color:var(--amber);font-weight:700}
+.keep-ctl{display:flex;align-items:center;gap:4px}
+.keep-ctl button{width:34px;height:34px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-weight:700}
+.keep-ctl .kc{width:40px;text-align:center;font-family:var(--mono);font-weight:700}
+
+.notice{border-radius:10px;padding:12px 14px;font-size:.86rem;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start}
+.notice.warn{background:var(--amber-bg);color:var(--amber)}
+.notice.info{background:var(--blue-bg);color:var(--blue)}
+.empty-msg{color:var(--faint);text-align:center;padding:24px 10px;font-size:.88rem}
+.tag{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--panel2);color:var(--sub)}
+hr.dash{border:none;border-top:1px dashed var(--line);margin:12px 0}
+
+/* ── アイコン(SVG) ── */
+.ic-svg{width:1.15em;height:1.15em;flex:none;vertical-align:-0.18em;stroke:currentColor}
+.hicon{display:inline-flex;align-items:center;justify-content:center}
+.card-h h2 .ic-svg,.hicon .ic-svg{width:19px;height:19px;vertical-align:middle}
+.logo .ic-svg{width:20px;height:20px}
+.tab-btn .ic{display:flex;align-items:center;justify-content:center}
+.tab-btn .ic .ic-svg{width:22px;height:22px}
+.ntc-ic .ic-svg{width:19px;height:19px;margin-top:1px}
+.big-ic{display:flex;justify-content:center}
+.big-ic .ic-svg{width:46px;height:46px;color:var(--faint);stroke-width:1.6}
+.icon-btn .ic-svg,.ci-del .ic-svg{width:18px;height:18px}
+.tx-ic .ic-svg{width:19px;height:19px}
+.tx-ic.sale{color:var(--green)}
+.tx-ic.payin{color:var(--blue)}
+.tx-ic.payout{color:var(--amber)}
+.tx-ic.refund,.tx-ic.void{color:var(--red)}
+.tx-ic.exchange{background:var(--panel2);color:var(--sub)}
+.paid-chip .ic-svg{width:13px;height:13px;vertical-align:-2px}
+.btn .ic-svg{width:18px;height:18px}
+.diff-banner .ic-svg{width:17px;height:17px;vertical-align:-3px}
+
+/* 印刷伝票(業務用) */
+#print-area{display:none}
+@media print{
+  @page{size:A4 portrait;margin:14mm}
+  html,body{background:#fff!important}
+  body>*{display:none!important}
+  #print-area{display:block!important;color:#111;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;font-size:11px;line-height:1.5}
+  .pv{max-width:182mm;margin:0 auto}
+  .pv+.pv{page-break-before:always}
+  .pv-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2.5px solid #111;padding-bottom:8px;margin-bottom:12px}
+  .pv-org{font-size:12px;font-weight:700;letter-spacing:.04em}
+  .pv-title{font-size:22px;font-weight:800;letter-spacing:.1em;margin-top:2px;line-height:1.1}
+  .pv-sub{font-size:8.5px;color:#666;letter-spacing:.26em;margin-top:3px;text-transform:uppercase}
+  .pv-meta{border-collapse:collapse;font-size:10px}
+  .pv-meta th{text-align:left;color:#666;font-weight:600;padding:2px 10px 2px 0;white-space:nowrap;vertical-align:top}
+  .pv-meta td{font-family:var(--mono);text-align:right;padding:2px 0;white-space:nowrap}
+  .pv-sec{margin:11px 0;page-break-inside:avoid}
+  .pv-sec-h{font-size:10.5px;font-weight:800;background:#eef0f0;border-left:4px solid #111;padding:4px 9px;margin-bottom:7px;letter-spacing:.08em}
+  .pv-sec-h small{font-weight:600;color:#777;letter-spacing:.14em;margin-left:6px}
+  .pv-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}
+  .pv-kv{display:flex;justify-content:space-between;border-bottom:1px dotted #c4c4c4;padding:3.5px 2px}
+  .pv-kv .k{color:#333}
+  .pv-kv .v{font-family:var(--mono);font-weight:700}
+  table.pv-tbl{width:100%;border-collapse:collapse}
+  .pv-tbl th,.pv-tbl td{border:1px solid #9a9a9a;padding:4px 9px;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .pv-tbl th{background:#e9ebeb;font-weight:700;text-align:center;font-family:inherit;font-size:9.5px;letter-spacing:.04em}
+  .pv-tbl td.l{text-align:left;font-family:inherit}
+  .pv-tbl tr.tot td{background:#f2f4f4;font-weight:800;border-top:2px solid #111}
+  .pv-tbl tr.em td{background:#fafbfb}
+  .pv-diff{display:flex;justify-content:space-between;align-items:center;border:2.5px solid #111;padding:9px 14px;margin-top:9px}
+  .pv-diff .lbl{font-weight:800;font-size:13px;letter-spacing:.06em}
+  .pv-diff .lbl small{display:block;font-weight:600;font-size:9px;color:#666;letter-spacing:.02em}
+  .pv-diff .amt{font-family:var(--mono);font-size:20px;font-weight:800}
+  .pv-note{border:1px solid #9a9a9a;min-height:46px}
+  .pv-sign{display:flex;gap:12px;margin-top:16px}
+  .pv-sign .box{flex:1;border:1px solid #9a9a9a;height:62px;position:relative}
+  .pv-sign .box .lbl{position:absolute;top:5px;left:8px;font-size:9px;color:#555;font-weight:600}
+  .pv-foot{margin-top:14px;border-top:1px solid #cfcfcf;padding-top:6px;font-size:8.5px;color:#888;display:flex;justify-content:space-between}
+}
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <div class="logo" data-ic="register"></div>
+    <div>
+      <div class="sub">CASH REGISTER PRO</div>
+      <h1 id="hdrEventName">イベント会計</h1>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px">
+    <div class="sync-chip" id="operatorChip" style="display:none"></div>
+    <div class="sync-chip" id="syncChip" style="display:none"></div>
+    <div class="badge closed" id="sessionBadge"><span class="dot"></span><span id="sessionBadgeText">未オープン</span></div>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button class="tab-btn active" data-tab="pos"><span class="ic" data-ic="cart"></span>レジ</button>
+  <button class="tab-btn" data-tab="collect"><span class="ic" data-ic="users"></span>集金</button>
+  <button class="tab-btn" data-tab="cash"><span class="ic" data-ic="wallet"></span>現金管理</button>
+  <button class="tab-btn" data-tab="history"><span class="ic" data-ic="receipt"></span>履歴</button>
+  <button class="tab-btn" data-tab="report"><span class="ic" data-ic="chart"></span>レポート</button>
+  <button class="tab-btn" data-tab="products"><span class="ic" data-ic="tag"></span>商品</button>
+  <button class="tab-btn" data-tab="settings"><span class="ic" data-ic="gear"></span>設定</button>
+</nav>
+
+<main>
+<div id="storageWarn" class="notice warn" style="display:none"><span class="ntc-ic" data-ic="alert"></span><span>このブラウザではデータの永続保存が使えません。ページを閉じると記録が消えます。設定タブからこまめにバックアップを保存してください。</span></div>
+
+<!-- ════════ レジ ════════ -->
+<section class="tab-page active" id="tab-pos">
+  <div id="posClosedNotice" class="card" style="display:none">
+    <div class="card-b" style="text-align:center;padding:28px 16px">
+      <div class="big-ic" style="margin-bottom:10px" data-ic="lock"></div>
+      <p style="font-weight:700;margin-bottom:4px">レジがオープンされていません</p>
+      <p style="font-size:.85rem;color:var(--sub);margin-bottom:16px">準備金(釣り銭)を数えてレジオープンすると販売を開始できます。</p>
+      <div class="row" style="max-width:420px;margin:0 auto">
+        <button class="btn btn-primary" id="gotoOpenBtn">現金管理でオープンする</button>
+        <button class="btn btn-ghost" id="quickOpenBtn">準備金¥0で今すぐ開始</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="pos-grid" id="posMain">
+    <div>
+      <div class="card">
+        <div class="card-h"><h2><span class="hicon" data-ic="tag"></span>商品</h2><span class="hint">タップでカートに追加</span></div>
+        <div class="card-b">
+          <div class="prod-grid" id="prodGrid"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2><span class="hicon" data-ic="hash"></span>金額を直接入力</h2><span class="hint num" id="freeAmtDisp">¥0</span></div>
+        <div class="card-b">
+          <div class="numpad" id="freeNumpad"></div>
+          <div style="margin-top:10px"><button class="btn btn-blue btn-block" id="freeAddBtn">この金額をカートに追加</button></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="card-b" style="padding-bottom:10px">
+          <div class="vfd"><span class="lbl">TOTAL</span><span class="amt" id="vfdTotal">&yen;0</span></div>
+          <div class="vfd-sub" style="margin-top:6px;padding:0 6px"><span>点数 <b id="vfdQty">0</b></span><span>本日 <b id="vfdToday">&yen;0</b></span></div>
+        </div>
+        <div class="card-h"><h2><span class="hicon" data-ic="cart"></span>カート</h2>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-sm btn-ghost" id="discountBtn">値引き</button>
+            <button class="btn btn-sm btn-soft-danger" id="clearCartBtn">全消去</button>
+          </div>
+        </div>
+        <div class="card-b">
+          <div class="cart-list" id="cartList"><div class="empty-msg">商品をタップするとここに入ります</div></div>
+          <div id="cartTotals"></div>
+          <button class="btn btn-primary btn-lg" id="checkoutBtn" style="margin-top:12px" disabled>会計する</button>
+          <div id="lastSaleBar"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════ 集金 ════════ -->
+<section class="tab-page" id="tab-collect">
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon" data-ic="calculator"></span>割り勘計算</h2><span class="hint">打ち上げ・会費の一人あたり額を計算</span></div>
+    <div class="card-b">
+      <div class="row">
+        <div class="field"><label>合計金額(会場代など)</label><input type="number" inputmode="numeric" class="input big-num" id="splitTotal" placeholder="0"></div>
+        <div class="field"><label>人数</label><input type="number" inputmode="numeric" class="input big-num" id="splitPeople" placeholder="0"></div>
+        <div class="field"><label>端数の丸め単位</label>
+          <select class="input" id="splitUnit">
+            <option value="100" selected>100円単位(切り上げ)</option>
+            <option value="500">500円単位(切り上げ)</option>
+            <option value="1000">1000円単位(切り上げ)</option>
+            <option value="10">10円単位(切り上げ)</option>
+            <option value="1">1円単位(端数まで)</option>
+          </select>
+        </div>
+      </div>
+      <div id="splitResult"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon" data-ic="clipboard"></span>集金リスト</h2>
+      <button class="btn btn-sm btn-soft-danger" id="collectClearBtn">リストを空にする</button>
+    </div>
+    <div class="card-b">
+      <div id="collectSummary"></div>
+      <div class="row" style="margin-bottom:10px">
+        <div class="field" style="flex:2"><label>名前</label><input class="input" id="memberName" placeholder="例)田中"></div>
+        <div class="field"><label>金額</label><input type="number" inputmode="numeric" class="input big-num" id="memberAmt" placeholder="0"></div>
+      </div>
+      <div class="row">
+        <button class="btn btn-primary" id="memberAddBtn">1人追加</button>
+        <button class="btn btn-ghost" id="memberBulkBtn">人数分まとめて追加</button>
+      </div>
+      <hr class="dash">
+      <div id="memberList"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════ 現金管理 ════════ -->
+<section class="tab-page" id="tab-cash"><div id="cashRoot"></div></section>
+
+<!-- ════════ 履歴 ════════ -->
+<section class="tab-page" id="tab-history">
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon" data-ic="receipt"></span>取引履歴</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select class="input" id="histSession" style="min-height:40px;padding:5px 10px;font-size:16px;width:auto;max-width:60vw"></select>
+        <button class="btn btn-sm btn-blue" id="csvBtn">CSV出力</button>
+      </div>
+    </div>
+    <div class="card-b"><div id="txList"></div></div>
+  </div>
+</section>
+
+<!-- ════════ レポート ════════ -->
+<section class="tab-page" id="tab-report"><div id="reportRoot"></div></section>
+
+<!-- ════════ 商品 ════════ -->
+<section class="tab-page" id="tab-products">
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon" data-ic="tag"></span>商品を追加</h2></div>
+    <div class="card-b">
+      <div class="row">
+        <div class="field" style="flex:2"><label>商品名</label><input class="input" id="npName" placeholder="例)焼きそば"></div>
+        <div class="field"><label>価格(円)</label><input type="number" inputmode="numeric" class="input big-num" id="npPrice" placeholder="0"></div>
+      </div>
+      <div class="field"><label>ボタンの色</label><div class="color-swatches" id="npColors"></div></div>
+      <button class="btn btn-primary btn-block" id="npAddBtn">追加する</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>登録済み商品</h2><span class="hint" id="prodCountHint"></span></div>
+    <div class="card-b"><div id="prodManageList"></div></div>
+  </div>
+</section>
+
+<!-- ════════ 設定 ════════ -->
+<section class="tab-page" id="tab-settings">
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon" data-ic="gear"></span>基本設定</h2></div>
+    <div class="card-b">
+      <div class="field"><label>イベント名(ヘッダー・レシートに表示)</label><input class="input" id="setEventName"></div>
+      <div class="field"><label>次回準備金の既定額(円)</label><input type="number" inputmode="numeric" class="input big-num" id="setDefaultFloat"></div>
+      <button class="btn btn-primary" id="setSaveBtn">設定を保存</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon" data-ic="wallet"></span>この端末（レジ）</h2><span class="hint" id="deviceIdHint"></span></div>
+    <div class="card-b">
+      <div class="row">
+        <div class="field"><label>レジ番号（＝ドロア番号）</label><input type="number" inputmode="numeric" class="input big-num" id="setRegNo" min="1"></div>
+        <div class="field" style="flex:2"><label>レジ名（任意）</label><input class="input" id="setRegName" placeholder="例)受付レジ"></div>
+      </div>
+      <div class="field"><label>担当者</label>
+        <div style="display:flex;gap:10px;align-items:center">
+          <span id="curOperator" style="font-weight:700">未設定</span>
+          <button class="btn btn-ghost btn-sm" id="loginBtn">ログイン / 交代</button>
+        </div>
+      </div>
+      <hr class="dash">
+      <label style="display:flex;align-items:center;justify-content:space-between;font-size:.9rem;font-weight:700;color:var(--sub);cursor:pointer">
+        <span>マルチ端末モード（複数レジで同時運用）</span>
+        <input type="checkbox" id="setMulti" style="width:22px;height:22px;flex:none">
+      </label>
+      <p style="font-size:.78rem;color:var(--faint);margin-top:6px">ONで records/seq 同期エンジンにより複数端末が同じデータを共有します（要: GAS v2 のURL）。切替は<b>再読み込み後に反映</b>。</p>
+      <button class="btn btn-primary" id="setDeviceSave" style="margin-top:10px">この端末の設定を保存</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon" data-ic="users"></span>スタッフ（番号タッチでログイン）</h2><span class="hint">全端末で共有</span></div>
+    <div class="card-b">
+      <div class="row">
+        <div class="field"><label>番号</label><input type="number" inputmode="numeric" class="input big-num" id="staffNo" min="1"></div>
+        <div class="field" style="flex:2"><label>表示名</label><input class="input" id="staffNameInput" placeholder="例)田中"></div>
+      </div>
+      <button class="btn btn-primary btn-block" id="staffAddBtn">スタッフを追加</button>
+      <hr class="dash">
+      <div id="staffList"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon" data-ic="cloud"></span>クラウド同期(Google Apps Script)</h2><span class="hint">どの端末でも同じデータに</span></div>
+    <div class="card-b">
+      <div class="notice info" style="margin-bottom:12px"><span class="ntc-ic" data-ic="cloud"></span><span>GASで発行したウェブアプリ(/exec)のURLを貼り付けると、複数の端末で同じ記録を共有できます。オフラインでも端末内に保存され、接続時に自動同期します。設定方法は同じフォルダの <b>イベントレジPro_GAS.gs</b> を参照。</span></div>
+      <div class="field"><label>GAS ウェブアプリ URL(末尾 /exec)</label><input class="input" id="cloudUrlInput" placeholder="https://script.google.com/macros/s/XXXX/exec" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <p style="font-size:.82rem;color:var(--sub);margin-bottom:10px" id="cloudStatusLine"></p>
+      <div class="row">
+        <button class="btn btn-primary" id="cloudConnect">接続して同期</button>
+        <button class="btn btn-ghost" id="cloudSyncNow">今すぐ同期</button>
+        <button class="btn btn-soft-danger" id="cloudDisconnect">解除</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon" data-ic="database"></span>データ管理</h2></div>
+    <div class="card-b">
+      <p style="font-size:.84rem;color:var(--sub);margin-bottom:12px" id="storageStat"></p>
+      <div class="row">
+        <button class="btn btn-ghost" id="backupBtn"><span class="hicon" data-ic="download"></span>バックアップ保存(JSON)</button>
+        <button class="btn btn-ghost" id="restoreBtn"><span class="hicon" data-ic="upload"></span>バックアップから復元</button>
+      </div>
+      <input type="file" id="restoreFile" accept="application/json" style="display:none">
+      <hr class="dash">
+      <button class="btn btn-soft-danger btn-block" id="wipeBtn">全データを初期化(取り消し不可)</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon" data-ic="smartphone"></span>アプリとして使う</h2></div>
+    <div class="card-b" style="font-size:.85rem;color:var(--sub);line-height:1.8">
+      <b style="color:var(--ink)">iPhone / iPad:</b> Safariでこのファイルを開き、共有ボタン → 「ホーム画面に追加」。全画面のアプリとして起動できます。<br>
+      <b style="color:var(--ink)">PC:</b> このHTMLファイルをダブルクリックで起動。ChromeやEdgeならブックマークバーに登録が便利です。<br>
+      <b style="color:var(--ink)">データ:</b> 端末のブラウザ内に自動保存されます(端末ごとに別データ)。端末をまたぐ場合はバックアップ機能をお使いください。
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="modal-ov" id="modalOv"><div class="modal" id="modalBox"></div></div>
+<div id="toast"></div>
+<div id="print-area"></div>
+<script>
+"use strict";
+/* ═══════════ コア:状態・保存 ═══════════ */
+const DENOMS=[10000,5000,2000,1000,500,100,50,10,5,1];
+const DENOM_LABEL={10000:"1万円",5000:"5千円",2000:"2千円",1000:"千円",500:"500円",100:"100円",50:"50円",10:"10円",5:"5円",1:"1円"};
+const DENOM_CLS={10000:"d10000",5000:"d5000",2000:"d2000",1000:"d1000",500:"d500",100:"d100",50:"d50",10:"d10",5:"d5c",1:"d1"};
+const PALETTE=["#0E6B4E","#2A5D8F","#B9541E","#7A4E9E","#B02E4C","#946A12","#3B7A8C","#455260"];
+const STORE_KEY="cash-register-pro-v2";
+const STORE_KEY_OLD="cash-register-pro-v1"; // 旧blob(session/pastSessions)からの一度きり移行用
+
+const store=(()=>{try{const k="__probe";localStorage.setItem(k,"1");localStorage.removeItem(k);
+  return{get:()=>{try{let v=localStorage.getItem(STORE_KEY);if(v==null)v=localStorage.getItem(STORE_KEY_OLD);return JSON.parse(v||"null");}catch(e){return null}},
+    set:s=>localStorage.setItem(STORE_KEY,JSON.stringify(s)),persistent:true};
+}catch(e){let m=null;
+  return{get:()=>m,set:s=>{m=JSON.parse(JSON.stringify(s))},persistent:false};}})();
+
+function defaultState(){return{
+  settings:{eventName:"イベント会計",defaultFloat:20000},
+  products:[
+    {id:uid(),name:"DAY1 夜ロング 学割",price:2680,color:"#2A5D8F"},
+    {id:uid(),name:"DAY1 夜ロング 会員",price:3510,color:"#3B7A8C"},
+    {id:uid(),name:"DAY2 午前miComet 学割",price:3000,color:"#0E6B4E"},
+    {id:uid(),name:"DAY2 午前miComet 会員",price:3350,color:"#946A12"},
+    {id:uid(),name:"DAY2 昼フリー 学割",price:1580,color:"#B9541E"},
+    {id:uid(),name:"DAY2 昼フリー 会員",price:1890,color:"#B02E4C"}
+  ],
+  sessions:[], members:[], staff:[]
+};}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+
+/* ═══════════ 端末ローカル状態 D(同期しない:端末ID/レジ番号/操作者/ドロア/レシート連番) ═══════════ */
+let MULTI_DEVICE=false; // マルチ端末モードの段階開発フラグ。既定OFF=現行の単一端末動作
+const DEVICE_KEY="cash-register-pro-device-v1";
+function loadDevice(){
+  let d={};try{d=JSON.parse(localStorage.getItem(DEVICE_KEY)||"{}")||{};}catch(e){d={};}
+  if(!d.deviceId)d.deviceId=uid();
+  if(typeof d.registerNo!=="number")d.registerNo=1;
+  if(typeof d.registerName!=="string")d.registerName="";
+  if(!("operatorNo" in d))d.operatorNo=null;
+  if(!d.drawer)d.drawer=emptyCounts();
+  if(typeof d.receiptSeq!=="number")d.receiptSeq=0;
+  if(typeof d.multiDevice!=="boolean")d.multiDevice=false;
+  return d;
+}
+let D=loadDevice();
+MULTI_DEVICE=D.multiDevice; // 端末設定でマルチ端末モードを保持
+function saveDevice(){try{localStorage.setItem(DEVICE_KEY,JSON.stringify(D));}catch(e){}}
+/* レジ番号プレフィックスのレシート採番／取引への担当・レジ刻印 */
+function pad4(n){return String(n).padStart(4,"0");}
+function nextReceiptNo(){D.receiptSeq=(D.receiptSeq||0)+1;saveDevice();return"R"+(D.registerNo||1)+"-"+pad4(D.receiptSeq);}
+function stampTx(tx){tx.operatorNo=(D.operatorNo!=null?D.operatorNo:null);tx.registerNo=D.registerNo||1;return tx;}
+function staffName(no){if(no==null)return"";const s=(S.staff||[]).find(x=>x.no===no&&!x.deletedAt);return s?s.name:("No."+no);}
+
+/* ── 状態正規化: session/pastSessions→sessions[]統合・SyncMeta付与・互換アクセサ ── */
+function stampMeta(o){if(typeof o.seq!=="number")o.seq=0;if(typeof o.updatedAt!=="number")o.updatedAt=Date.now();if(!("deletedAt" in o))o.deletedAt=null;}
+function migrateSessions(s){
+  if(!Array.isArray(s.sessions)){
+    s.sessions=[];
+    if(Array.isArray(s.pastSessions))s.pastSessions.forEach(p=>{if(p){p.status="closed";s.sessions.push(p);}});
+    if(s.session){s.session.status="open";s.sessions.push(s.session);}
+  }
+  if("session" in s)delete s.session;
+  if("pastSessions" in s)delete s.pastSessions;
+  s.sessions.forEach(x=>{if(!x.ownerDeviceId)x.ownerDeviceId=D.deviceId;if(typeof x.registerNo!=="number")x.registerNo=D.registerNo;if(x.status!=="open"&&x.status!=="closed")x.status=x.closedAt?"closed":"open";});
+}
+function ensureMeta(s){
+  if(!s.settings)s.settings={eventName:"イベント会計",defaultFloat:20000};
+  if(!s.settings.id)s.settings.id="settings";
+  stampMeta(s.settings);
+  ["staff","products","members","sessions"].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[];s[k].forEach(stampMeta);});
+}
+/* S.session / S.pastSessions を sessions[] 上の互換ビュー(非列挙=保存対象外)として提供 */
+function attachAccessors(s){
+  Object.defineProperty(s,"session",{configurable:true,enumerable:false,
+    get(){return s.sessions.find(x=>!x.deletedAt&&x.status==="open"&&x.ownerDeviceId===D.deviceId)||null;},
+    set(v){
+      if(v===null){const cur=s.sessions.find(x=>!x.deletedAt&&x.status==="open"&&x.ownerDeviceId===D.deviceId);if(cur)cur.status="closed";}
+      else{v.status="open";if(!v.ownerDeviceId)v.ownerDeviceId=D.deviceId;if(typeof v.registerNo!=="number")v.registerNo=D.registerNo;stampMeta(v);if(!s.sessions.includes(v))s.sessions.push(v);}
+    }});
+  Object.defineProperty(s,"pastSessions",{configurable:true,enumerable:false,
+    get(){return s.sessions.filter(x=>!x.deletedAt&&x.status==="closed");},
+    set(v){if(Array.isArray(v))v.forEach(x=>{x.status="closed";if(!x.ownerDeviceId)x.ownerDeviceId=D.deviceId;stampMeta(x);if(!s.sessions.includes(x))s.sessions.push(x);});}});
+}
+let S;
+function installState(obj){S=obj;migrateSessions(S);ensureMeta(S);if(!S.members)S.members=[];attachAccessors(S);}
+installState(store.get()||defaultState());
+/* 旧仕様で同期対象だった S.drawer を端末ローカル D.drawer へ一度だけ移行し、S からは除去 */
+if(S.drawer){if(sumCounts(S.drawer)>0&&sumCounts(D.drawer)===0){D.drawer={...emptyCounts(),...S.drawer};saveDevice();}delete S.drawer;}
+let saveWarned=false;
+function save(){
+  try{store.set(S);}
+  catch(e){
+    if(!saveWarned){saveWarned=true;toast("保存に失敗しました(空き容量不足の可能性)。設定→バックアップ保存を行ってください",true);}
+  }
+  if(MULTI_DEVICE)mdSchedulePush(); else schedulePush(); // クラウド同期(設定時のみ)
+}
+/* クラウド同期の状態(save()から参照するため先に定義) */
+const CLOUD_KEY="cash-register-pro-cloud-v1";
+let cloud=(()=>{try{return Object.assign({url:"",rev:0},JSON.parse(localStorage.getItem(CLOUD_KEY)||"{}"))}catch(e){return{url:"",rev:0};}})();
+let cloudReady=false,cloudDirty=false,pushTimer=null,pollTimer=null,syncStatus="off",pushing=false,pushAgain=false;
+/* 商品シード:バージョンを上げると既存データにも defaultState の商品一覧を一度だけ反映(履歴・売上は保持) */
+const PRODUCT_SEED=1;
+if((S.productSeed||0)<PRODUCT_SEED){
+  S.products=defaultState().products;S.products.forEach(stampMeta);
+  if(!S.settings.eventName||S.settings.eventName==="イベント会計")S.settings.eventName="35P meet up 2026-7";
+  S.productSeed=PRODUCT_SEED;
+  save();
+}
+
+/* ═══════════ ユーティリティ ═══════════ */
+const $=id=>document.getElementById(id);
+function yen(n){const neg=n<0;const v=Math.abs(Math.round(n)).toLocaleString("ja-JP");return(neg?"−¥":"¥")+v;}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function fmtTime(ts){const d=new Date(ts);return`${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;}
+function fmtDate(ts){const d=new Date(ts);return`${d.getMonth()+1}/${d.getDate()}`;}
+function fmtDateTime(ts){const d=new Date(ts);return`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${fmtTime(ts)}`;}
+function sumCounts(c){return DENOMS.reduce((a,d)=>a+d*(c[d]||0),0);}
+function emptyCounts(){const o={};DENOMS.forEach(d=>o[d]=0);return o;}
+
+/* ═══════════ アイコン(絵文字を使わないSVGラインアイコン) ═══════════ */
+const ICON_PATHS={
+  cart:'<circle cx="8" cy="21" r="1.6"/><circle cx="19" cy="21" r="1.6"/><path d="M2 2h2.2l2.6 12.3a2 2 0 0 0 2 1.6h9.4a2 2 0 0 0 2-1.6L21.8 8H6.2"/>',
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  wallet:'<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
+  receipt:'<path d="M6 2h12a1 1 0 0 1 1 1v19l-3-2-3 2-3-2-3 2V3a1 1 0 0 1 1-1Z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+  chart:'<path d="M3 3v18h18"/><path d="M8 18v-5"/><path d="M13 18V9"/><path d="M18 18v-8"/>',
+  tag:'<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.8 8.8a2 2 0 0 0 2.8 0l7.2-7.2a2 2 0 0 0 0-2.8Z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
+  gear:'<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+  register:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
+  banknote:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
+  lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  unlock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+  hash:'<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  calculator:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
+  clipboard:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M8 11h.01M8 15h.01M12 11h4M12 15h4"/>',
+  exchange:'<path d="M4 7l3-3 3 3"/><path d="M7 4v16"/><path d="M20 17l-3 3-3-3"/><path d="M17 20V4"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  checkCircle:'<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m22 4-10 10.01-3-3"/>',
+  alert:'<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  printer:'<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+  trash:'<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/>',
+  pencil:'<path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
+  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
+  upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>',
+  database:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  smartphone:'<rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M12 18h.01"/>',
+  refresh:'<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v4h-4"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  trophy:'<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+  calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  chevronUp:'<path d="m6 15 6-6 6 6"/>',
+  chevronDown:'<path d="m6 9 6 6 6-6"/>',
+  file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/>',
+  payin:'<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+  payout:'<path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h11a6 6 0 0 1 0 12h-3"/>',
+  cloud:'<path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 0 0 4.5 12 4 4 0 0 0 6 19Z"/>',
+  cloudSync:'<path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 0 0 4.5 12 4 4 0 0 0 6 19"/><path d="M12 12v6"/><path d="m9.5 15.5 2.5 2.5 2.5-2.5"/>'
+};
+function ic(name,cls){return`<svg class="ic-svg${cls?" "+cls:""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]||""}</svg>`;}
+function hydrateIcons(root=document){root.querySelectorAll("[data-ic]").forEach(el=>{el.innerHTML=ic(el.dataset.ic);});}
+
+let toastTimer=null;
+function toast(msg,err){const t=$("toast");t.textContent=msg;t.className=err?"show err":"show";
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className="",2300);}
+
+/* モーダル */
+function openModal(html){$("modalBox").innerHTML=html;$("modalOv").classList.add("show");document.body.classList.add("modal-open");$("modalBox").scrollTop=0;}
+function closeModal(){$("modalOv").classList.remove("show");$("modalBox").innerHTML="";document.body.classList.remove("modal-open");}
+$("modalOv").addEventListener("click",e=>{if(e.target===$("modalOv"))closeModal();});
+function confirmDlg(title,msg,okLabel,onOk,danger){
+  openModal(`<h3>${esc(title)}<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+  <p style="font-size:.9rem;color:var(--sub);margin-bottom:16px">${msg}</p>
+  <div class="row"><button class="btn btn-ghost" onclick="closeModal()">キャンセル</button>
+  <button class="btn ${danger?"btn-danger":"btn-primary"}" id="cfOk">${esc(okLabel)}</button></div>`);
+  $("cfOk").onclick=()=>{closeModal();onOk();};
+}
+
+/* ═══════════ 金種トレー部品 ═══════════ */
+/* opts: {counts, onChange, footLabel} → コンテナへ描画。counts オブジェクトを直接更新 */
+function renderDenomTray(container,counts,opts={}){
+  const foot=opts.footLabel||"合計";
+  container.innerHTML=`<div class="denom-tray">${DENOMS.map(d=>{
+    const coin=d<1000;
+    return`<div class="denom-row" data-d="${d}">
+      <span class="denom-chip ${coin?"coin":""} ${DENOM_CLS[d]}">${d>=1000?(d/1000)+"千":d}</span>
+      <span style="font-size:.82rem;font-weight:700;color:var(--sub);width:52px">${DENOM_LABEL[d]}</span>
+      <span class="line-amt" data-line="${d}">${yen(d*(counts[d]||0))}</span>
+      <div class="cnt-ctl">
+        <button type="button" data-dec="${d}" aria-label="${DENOM_LABEL[d]}を1枚減らす">&minus;</button>
+        <input class="cnt" type="number" inputmode="numeric" min="0" value="${counts[d]||0}" data-cnt="${d}" aria-label="${DENOM_LABEL[d]}の枚数">
+        <button type="button" data-inc="${d}" aria-label="${DENOM_LABEL[d]}を1枚増やす">&plus;</button>
+      </div>
+    </div>`;}).join("")}
+    <div class="denom-foot"><span class="t-lbl">${esc(foot)}</span><span class="t-amt" data-tray-total>${yen(sumCounts(counts))}</span></div>
+  </div>`;
+  const refresh=()=>{DENOMS.forEach(d=>{container.querySelector(`[data-line="${d}"]`).textContent=yen(d*(counts[d]||0));});
+    container.querySelector("[data-tray-total]").textContent=yen(sumCounts(counts));
+    if(opts.onChange)opts.onChange(sumCounts(counts));};
+  container.querySelectorAll("[data-inc]").forEach(b=>b.onclick=()=>{const d=+b.dataset.inc;counts[d]=(counts[d]||0)+1;
+    container.querySelector(`[data-cnt="${d}"]`).value=counts[d];refresh();});
+  container.querySelectorAll("[data-dec]").forEach(b=>b.onclick=()=>{const d=+b.dataset.dec;counts[d]=Math.max(0,(counts[d]||0)-1);
+    container.querySelector(`[data-cnt="${d}"]`).value=counts[d];refresh();});
+  container.querySelectorAll("[data-cnt]").forEach(inp=>inp.oninput=()=>{const d=+inp.dataset.cnt;
+    counts[d]=Math.max(0,parseInt(inp.value)||0);refresh();});
+  if(opts.onChange)opts.onChange(sumCounts(counts));
+}
+
+/* ═══════════ セッション計算 ═══════════ */
+function txSign(t){if(t.type==="exchange")return 0;return(t.type==="sale"||t.type==="payin")?1:-1;}
+function validTx(sess){return(sess?sess.transactions:[]).filter(t=>!t.voided);}
+function isCashSale(t){return t.type==="sale"&&t.method!=="cashless";}
+function sessRefunds(sess){return validTx(sess).filter(t=>t.type==="refund").reduce((a,t)=>a+t.total,0);}
+function sessCashSales(sess){return validTx(sess).filter(isCashSale).reduce((a,t)=>a+t.total,0)-sessRefunds(sess);}
+function sessCashlessSales(sess){return validTx(sess).filter(t=>t.type==="sale"&&t.method==="cashless").reduce((a,t)=>a+t.total,0);}
+function sessGrossSales(sess){return validTx(sess).filter(t=>t.type==="sale").reduce((a,t)=>a+t.total,0)-sessRefunds(sess);}
+function sessPayin(sess){return validTx(sess).filter(t=>t.type==="payin").reduce((a,t)=>a+t.total,0);}
+function sessPayout(sess){return validTx(sess).filter(t=>t.type==="payout").reduce((a,t)=>a+t.total,0);}
+function sessExpected(sess){return sess.openTotal+sessCashSales(sess)+sessPayin(sess)-sessPayout(sess);}
+function saleCount(sess){return validTx(sess).filter(t=>t.type==="sale").length;}
+
+/* ═══════════ タブ ═══════════ */
+document.querySelectorAll(".tab-btn").forEach(b=>b.addEventListener("click",()=>switchTab(b.dataset.tab)));
+function switchTab(name){
+  document.querySelectorAll(".tab-btn").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
+  document.querySelectorAll(".tab-page").forEach(p=>p.classList.toggle("active",p.id==="tab-"+name));
+  if(name==="cash")renderCash();
+  if(name==="history")renderHistory();
+  if(name==="report")renderReport();
+  if(name==="collect")renderCollect();
+  if(name==="products")renderProductManage();
+  if(name==="settings")renderSettings();
+  window.scrollTo({top:0});
+}
+function renderHeader(){
+  $("hdrEventName").textContent=S.settings.eventName||"イベント会計";
+  const open=!!S.session;
+  $("sessionBadge").className="badge "+(open?"open":"closed");
+  $("sessionBadgeText").textContent=open?`営業中 ${fmtTime(S.session.openedAt)}〜`:"未オープン";
+  const opc=$("operatorChip");
+  if(opc){
+    if(D.operatorNo!=null){opc.style.display="flex";opc.className="sync-chip sync";opc.innerHTML=`${ic("users")}<span>${esc(staffName(D.operatorNo))}</span>`;}
+    else opc.style.display="none";
+  }
+}
+
+/* ═══════════ POS(レジ) ═══════════ */
+let cart=[]; // {key, productId?, name, price, qty}
+let cartDiscount=0; // 円
+let freeAmt=0;
+
+function cartSubtotal(){return cart.reduce((a,i)=>a+i.price*i.qty,0);}
+function cartQty(){return cart.reduce((a,i)=>a+i.qty,0);}
+function cartTotal(){return Math.max(0,cartSubtotal()-cartDiscount);}
+
+function renderPOS(){
+  const open=!!S.session;
+  $("posClosedNotice").style.display=open?"none":"block";
+  $("posMain").style.display=open?"grid":"none";
+  if(!open)return;
+  // 商品グリッド
+  const g=$("prodGrid");
+  g.innerHTML=activeProducts().map(p=>`<button class="prod-btn" style="background:${p.color}" data-p="${p.id}">
+    <span class="nm">${esc(p.name)}</span><span class="pr">${yen(p.price)}</span></button>`).join("")
+    ||`<div class="prod-empty">商品が未登録です。「商品」タブから追加するか、下のテンキーで金額入力できます。</div>`;
+  g.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>addProduct(b.dataset.p));
+  renderCart();
+}
+function addProduct(pid){
+  const p=S.products.find(x=>x.id===pid);if(!p)return;
+  const ex=cart.find(i=>i.productId===pid);
+  if(ex)ex.qty++;else cart.push({key:uid(),productId:pid,name:p.name,price:p.price,qty:1});
+  renderCart();
+}
+function renderCart(){
+  const list=$("cartList");
+  if(!cart.length){list.innerHTML=`<div class="empty-msg">商品をタップするとここに入ります</div>`;}
+  else{
+    list.innerHTML=cart.map(i=>`<div class="cart-item">
+      <div style="flex:1;min-width:0"><div class="ci-name">${esc(i.name)}</div><div class="ci-unit">@${i.price.toLocaleString()}</div></div>
+      <div class="qty-ctl"><button data-cd="${i.key}" aria-label="1個減らす">&minus;</button><span class="q">${i.qty}</span><button data-ci="${i.key}" aria-label="1個増やす">&plus;</button></div>
+      <span class="ci-amt num">${yen(i.price*i.qty)}</span>
+      <button class="ci-del" data-cr="${i.key}" aria-label="削除">${ic("trash")}</button>
+    </div>`).join("");
+    list.querySelectorAll("[data-ci]").forEach(b=>b.onclick=()=>{cart.find(i=>i.key===b.dataset.ci).qty++;renderCart();});
+    list.querySelectorAll("[data-cd]").forEach(b=>b.onclick=()=>{const it=cart.find(i=>i.key===b.dataset.cd);
+      it.qty--;if(it.qty<=0)cart=cart.filter(i=>i!==it);renderCart();});
+    list.querySelectorAll("[data-cr]").forEach(b=>b.onclick=()=>{cart=cart.filter(i=>i.key!==b.dataset.cr);renderCart();});
+  }
+  if(cartDiscount>cartSubtotal())cartDiscount=cartSubtotal();
+  const tot=cartTotal();
+  $("cartTotals").innerHTML=`
+    <div class="cart-total-row"><span>小計</span><span class="num">${yen(cartSubtotal())}</span></div>
+    ${cartDiscount>0?`<div class="cart-total-row" style="color:var(--red)"><span>値引き</span><span class="num">−${yen(cartDiscount)}</span></div>`:""}
+    <div class="cart-total-row grand"><span>合計</span><span class="num">${yen(tot)}</span></div>`;
+  $("vfdTotal").textContent=yen(tot);
+  $("vfdQty").textContent=cartQty();
+  $("vfdToday").textContent=S.session?yen(sessCashSales(S.session)):"¥0";
+  $("checkoutBtn").disabled=tot<=0&&!cart.length;
+  const bar=$("lastSaleBar");
+  if(bar){
+    const ls=lastSale();
+    bar.innerHTML=ls?`<button class="btn btn-ghost btn-sm btn-block" id="undoLastBtn" style="margin-top:8px">${ic("undo")} 直前の会計を取消（${yen(ls.total)}${ls.method==="cashless"?" ｷｬｯｼｭﾚｽ":""}）</button>`:"";
+    if(ls)$("undoLastBtn").onclick=undoLastSale;
+  }
+}
+/* 直前(最新)の売上を取消:操作ミスの即時リカバリ */
+function lastSale(){
+  if(!S.session)return null;
+  const s=S.session.transactions.filter(t=>t.type==="sale"&&!t.voided);
+  return s.length?s[s.length-1]:null;
+}
+function undoLastSale(){
+  const t=lastSale();if(!t)return;
+  confirmDlg("直前の会計を取消",`最後の会計「${esc(txTitle(t))}」${yen(t.total)} を取り消します(赤伝)。`,"取り消す",()=>{
+    t.voided=true;
+    const m=S.members.find(x=>x.txId===t.id);if(m){m.paidAt=null;m.txId=null;}
+    save();renderCart();renderHeader();toast("直前の会計を取り消しました");
+  },true);
+}
+$("clearCartBtn").onclick=()=>{if(!cart.length&&!cartDiscount)return;cart=[];cartDiscount=0;renderCart();};
+
+/* フリー金額テンキー */
+function buildNumpad(el,onKey){
+  el.innerHTML=["7","8","9","4","5","6","1","2","3","C","0","00"].map(k=>
+    `<button type="button" data-k="${k}" class="${k==="C"?"fn":""}">${k}</button>`).join("")
+    +`<button type="button" data-k="BS" class="fn" style="grid-column:span 3">&#9003; 1文字削除</button>`;
+  el.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>onKey(b.dataset.k));
+}
+buildNumpad($("freeNumpad"),k=>{
+  if(k==="C")freeAmt=0;
+  else if(k==="BS")freeAmt=Math.floor(freeAmt/10);
+  else{const s=String(freeAmt)+k;if(+s<=9999999)freeAmt=+s;}
+  $("freeAmtDisp").textContent=yen(freeAmt);
+});
+$("freeAddBtn").onclick=()=>{
+  if(freeAmt<=0){toast("金額を入力してください",true);return;}
+  cart.push({key:uid(),name:"金額入力",price:freeAmt,qty:1});
+  freeAmt=0;$("freeAmtDisp").textContent="¥0";renderCart();
+};
+
+/* 値引き */
+$("discountBtn").onclick=()=>{
+  if(!cart.length){toast("カートが空です",true);return;}
+  openModal(`<h3>値引き<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+    <div class="row">
+      <div class="field"><label>金額で(円引き)</label><input type="number" inputmode="numeric" class="input big-num" id="dcYen" placeholder="0"></div>
+      <div class="field"><label>または % で</label><input type="number" inputmode="numeric" class="input big-num" id="dcPct" placeholder="0"></div>
+    </div>
+    <p style="font-size:.8rem;color:var(--faint);margin-bottom:12px">小計 ${yen(cartSubtotal())} に対して適用します。%は円に換算して切り捨てます。</p>
+    <div class="row">
+      <button class="btn btn-ghost" onclick="closeModal()">キャンセル</button>
+      ${cartDiscount>0?`<button class="btn btn-soft-danger" id="dcClear">値引き解除</button>`:""}
+      <button class="btn btn-primary" id="dcApply">適用</button>
+    </div>`);
+  const clearBtn=$("dcClear");if(clearBtn)clearBtn.onclick=()=>{cartDiscount=0;closeModal();renderCart();toast("値引きを解除しました");};
+  $("dcApply").onclick=()=>{
+    const y=parseInt($("dcYen").value)||0, p=parseInt($("dcPct").value)||0;
+    let d=y>0?y:Math.floor(cartSubtotal()*p/100);
+    d=Math.min(d,cartSubtotal());
+    if(d<=0){toast("値引き額を入力してください",true);return;}
+    cartDiscount=d;closeModal();renderCart();toast(`${yen(d)} 値引きしました`);
+  };
+};
+
+/* 釣り銭の金種内訳(貪欲法) */
+function changeBreakdown(amount){
+  let r=amount;const parts=[];
+  for(const d of DENOMS){const n=Math.floor(r/d);if(n>0){parts.push(`${DENOM_LABEL[d]}×${n}`);r-=n*d;}}
+  return parts.join(" / ")||"なし";
+}
+
+/* 会計モーダル */
+let tendered=0;
+let payMethod="cash";
+$("checkoutBtn").onclick=()=>{
+  if(!S.session){toast("レジがオープンしていません",true);return;}
+  const total=cartTotal();
+  if(total<=0&&!cart.length)return;
+  tendered=0;payMethod="cash";
+  openModal(`<h3>会計 <span class="num" style="color:var(--green)">${yen(total)}</span><button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+    <div class="seg" id="coMethod">
+      <button data-method="cash" class="on">${ic("banknote")} 現金</button>
+      <button data-method="cashless">${ic("exchange")} キャッシュレス</button>
+    </div>
+    <div id="coCashArea">
+      <div class="vfd" style="margin-bottom:6px"><span class="lbl">預り</span><span class="amt small" id="coTendered">&yen;0</span></div>
+      <div class="vfd" style="margin-bottom:12px"><span class="lbl">お釣り</span><span class="amt" id="coChange">&yen;0</span></div>
+      <div id="coBreak" style="font-size:.8rem;color:var(--sub);font-family:var(--mono);min-height:1.4em;margin-bottom:10px;text-align:right"></div>
+      <div class="quick-cash">
+        <button data-q="exact" class="exact">ちょうど</button>
+        <button data-q="1000">¥1,000</button><button data-q="5000">¥5,000</button>
+        <button data-q="10000">¥10,000</button><button data-q="500">¥500</button><button data-q="add1000">+¥1,000</button>
+      </div>
+      <div class="numpad" id="coNumpad" style="margin-top:10px"></div>
+    </div>
+    <div id="coCashlessNote" class="notice info" style="display:none">${ic("check")}<span>キャッシュレス決済(現金の授受なし)として売上に記録します。ドロアの現金・理論在高には影響しません。</span></div>
+    <button class="btn btn-primary btn-lg" id="coConfirm" style="margin-top:14px" disabled>会計を確定する</button>`);
+  const upd=()=>{
+    if(payMethod==="cashless"){$("coConfirm").disabled=false;return;}
+    $("coTendered").textContent=yen(tendered);
+    const ch=tendered-total;
+    const chEl=$("coChange");
+    chEl.textContent=yen(ch);
+    chEl.classList.toggle("red",ch<0);
+    $("coBreak").textContent=ch>0?"釣り銭内訳: "+changeBreakdown(ch):(ch===0&&tendered>0?"釣り銭なし(ちょうど)":"");
+    $("coConfirm").disabled=tendered<total;
+  };
+  buildNumpad($("coNumpad"),k=>{
+    if(k==="C")tendered=0;
+    else if(k==="BS")tendered=Math.floor(tendered/10);
+    else{const s=String(tendered)+k;if(+s<=99999999)tendered=+s;}
+    upd();
+  });
+  document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{
+    const q=b.dataset.q;
+    if(q==="exact")tendered=total;
+    else if(q==="add1000")tendered+=1000;
+    else tendered=+q;
+    upd();
+  });
+  document.querySelectorAll("#coMethod [data-method]").forEach(b=>b.onclick=()=>{
+    payMethod=b.dataset.method;
+    document.querySelectorAll("#coMethod [data-method]").forEach(x=>x.classList.toggle("on",x.dataset.method===payMethod));
+    $("coCashArea").style.display=payMethod==="cash"?"block":"none";
+    $("coCashlessNote").style.display=payMethod==="cashless"?"flex":"none";
+    upd();
+  });
+  $("coConfirm").onclick=()=>{
+    if(!S.session){toast("レジがオープンしていません",true);closeModal();return;}
+    $("coConfirm").disabled=true; // 二重確定防止
+    const cashless=payMethod==="cashless";
+    const items=cart.map(i=>({name:i.name,price:i.price,qty:i.qty,productId:i.productId||null}));
+    const tx=stampTx({id:uid(),time:Date.now(),type:"sale",items,subtotal:cartSubtotal(),discount:cartDiscount,total,
+      tendered:cashless?total:tendered,change:cashless?0:tendered-total,method:cashless?"cashless":"cash",receiptNo:nextReceiptNo()});
+    S.session.transactions.push(tx);
+    save();
+    const ch=cashless?0:tendered-total;
+    cart=[];cartDiscount=0;closeModal();renderCart();renderHeader();
+    toast(cashless?"会計完了(キャッシュレス)":(ch>0?`会計完了 ─ お釣り ${yen(ch)}`:"会計完了(ちょうど)"));
+  };
+  upd();
+};
+$("gotoOpenBtn").onclick=()=>switchTab("cash");
+$("quickOpenBtn").onclick=()=>confirmDlg("準備金¥0でオープン","釣り銭準備金なしでレジを開きます。あとから「入金」で追加できます。","オープンする",()=>{openSession(emptyCounts());switchTab("pos");});
+
+/* ═══════════ 現金管理 ═══════════ */
+let closeCounts=emptyCounts();
+let closeStep=0;        // 0=未着手 1=実査 2=準備金抜き取り 3=確認
+let keepCounts=null;    // 次回準備金として残す枚数
+let closeTarget=0;
+
+function openSession(counts){
+  S.session={id:uid(),openedAt:Date.now(),openFloat:{...counts},openTotal:sumCounts(counts),transactions:[]};
+  closeStep=0;keepCounts=null;closeCounts=emptyCounts();
+  cart=[];cartDiscount=0;freeAmt=0; // 新しい営業はカートを空で開始
+  if($("freeAmtDisp"))$("freeAmtDisp").textContent="¥0";
+  save();renderHeader();renderPOS();
+  toast(`レジオープン(準備金 ${yen(S.session.openTotal)})`);
+}
+
+function renderCash(){
+  const root=$("cashRoot");
+  if(!S.session){renderOpenPanel(root);return;}
+  const sess=S.session;
+  const expected=sessExpected(sess);
+  root.innerHTML=`
+  <div class="card">
+    <div class="card-b" style="padding-bottom:10px">
+      <div class="vfd"><span class="lbl">ドロア理論在高</span><span class="amt" id="cmExpected">${yen(expected)}</span></div>
+      <div class="vfd-sub" style="margin-top:6px;padding:0 6px">
+        <span>準備金 <b>${yen(sess.openTotal)}</b></span>
+        <span>現金売上 <b>${yen(sessCashSales(sess))}</b></span>
+        <span>入出金 <b>${yen(sessPayin(sess)-sessPayout(sess))}</b></span>
+      </div>
+    </div>
+    <div class="card-b" style="padding-top:0">
+      <div class="stat-grid">
+        <div class="stat"><div class="s-lbl">オープン</div><div class="s-val" style="font-size:1rem">${fmtDateTime(sess.openedAt)}</div></div>
+        <div class="stat"><div class="s-lbl">会計数</div><div class="s-val">${saleCount(sess)}<span style="font-size:.8rem">件</span></div></div>
+        <div class="stat"><div class="s-lbl">売上(現金)</div><div class="s-val green">${yen(sessCashSales(sess))}</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon">${ic("exchange")}</span>入出金(両替・経費・追加釣り銭)</h2></div>
+    <div class="card-b">
+      <div class="row">
+        <div class="field"><label>種別</label>
+          <select class="input" id="ioType"><option value="payin">入金(ドロアへ現金を足す)</option><option value="payout">出金(経費・両替でドロアから抜く)</option></select></div>
+        <div class="field"><label>金額(円)</label><input type="number" inputmode="numeric" class="input big-num" id="ioAmt" placeholder="0"></div>
+      </div>
+      <div class="field"><label>メモ(任意)</label><input class="input" id="ioMemo" placeholder="例)氷 追加購入 / 千円札へ両替"></div>
+      <button class="btn btn-blue btn-block" id="ioBtn">記録する</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon">${ic("exchange")}</span>両替(金種の組み替え)</h2><span class="hint">合計は変わりません</span></div>
+    <div class="card-b"><button class="btn btn-ghost btn-block" id="exchangeBtn">${ic("exchange")} 両替する(大きい札をくずす等)</button></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon">${ic("search")}</span>中間点検(レジは開けたまま)</h2><span class="hint">営業途中の現金チェック</span></div>
+    <div class="card-b"><button class="btn btn-ghost btn-block" id="auditBtn">ドロアを数えて照合する</button></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon">${ic("lock")}</span>レジクローズ(精算)</h2><span class="hint">実査 → 次回準備金の抜き取り → 確定</span></div>
+    <div class="card-b" id="closeWizard"></div>
+  </div>`;
+  $("ioBtn").onclick=()=>{
+    const amt=parseInt($("ioAmt").value)||0;
+    if(amt<=0){toast("金額を入力してください",true);return;}
+    const type=$("ioType").value;
+    if(type==="payout"&&amt>sessExpected(S.session)){toast("理論在高を超える出金です。金額を確認してください",true);return;}
+    S.session.transactions.push(stampTx({id:uid(),time:Date.now(),type,total:amt,memo:$("ioMemo").value.trim()}));
+    save();renderCash();toast(type==="payin"?`${yen(amt)} 入金しました`:`${yen(amt)} 出金しました`);
+  };
+  $("auditBtn").onclick=openAuditModal;
+  $("exchangeBtn").onclick=()=>openExchangeModal(()=>renderCash());
+  renderCloseWizard();
+}
+
+/* ── 両替(金種の組み替え。合計金額は不変) ── */
+function countsLabel(counts){return DENOMS.filter(d=>(counts[d]||0)>0).map(d=>`${DENOM_LABEL[d]}×${counts[d]}`).join(" / ")||"なし";}
+function openExchangeModal(onApply){
+  const noSess=!S.session;
+  const out=emptyCounts(),inn=emptyCounts();
+  openModal(`<h3><span class="hicon">${ic("exchange")}</span> 両替<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+    <p style="font-size:.82rem;color:var(--sub);margin-bottom:12px">ドロアから<b>出す</b>お金と<b>入れる</b>お金を入力します。合計金額が一致(両替成立)したときだけ確定できます。${noSess?"":"<br>営業中の両替は理論在高(合計)を変えません。"}</p>
+    <div class="eyebrow">出す(ドロアから取り出す)</div><div id="exOut"></div>
+    <div class="eyebrow" style="margin-top:14px">入れる(ドロアへ入れる)</div><div id="exIn"></div>
+    <div id="exBalance" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn btn-ghost" onclick="closeModal()">キャンセル</button>
+      <button class="btn btn-primary" id="exApply" disabled>両替を確定</button>
+    </div>`);
+  const upd=()=>{
+    const o=sumCounts(out),i=sumCounts(inn),diff=i-o;
+    let overStock=false;
+    if(noSess)for(const d of DENOMS){if((out[d]||0)>(D.drawer[d]||0)){overStock=true;break;}}
+    const ok=o>0&&diff===0&&!overStock;
+    const msg=overStock?ic("alert")+" ドロアの在庫を超えています"
+      :diff!==0?ic("alert")+` 差額あり(出す ${yen(o)} / 入れる ${yen(i)})`
+      :o>0?ic("check")+" 両替成立":"金額を入力してください";
+    $("exBalance").innerHTML=`<div class="diff-banner ${ok?"ok":diff!==0?"short":"over"}"><span>${msg}</span><span class="num">${diff>0?"+":""}${yen(diff)}</span></div>`;
+    $("exApply").disabled=!ok;
+  };
+  renderDenomTray($("exOut"),out,{footLabel:"出す合計",onChange:upd});
+  renderDenomTray($("exIn"),inn,{footLabel:"入れる合計",onChange:upd});
+  $("exApply").onclick=()=>{
+    if(noSess){
+      for(const d of DENOMS)D.drawer[d]=Math.max(0,(D.drawer[d]||0)-(out[d]||0))+(inn[d]||0);
+      saveDevice();
+    }else{
+      S.session.transactions.push(stampTx({id:uid(),time:Date.now(),type:"exchange",total:sumCounts(out),
+        out:{...out},inn:{...inn},memo:`${countsLabel(out)} → ${countsLabel(inn)}`}));
+    }
+    save();closeModal();if(onApply)onApply();toast("両替しました");
+  };
+  upd();
+}
+
+/* ── オープンパネル(ドロア調整はオープン前でも可能) ── */
+function renderOpenPanel(root){
+  const last=S.pastSessions[S.pastSessions.length-1];
+  root.innerHTML=`
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon">${ic("wallet")}</span>ドロア(金庫)の現金</h2><span class="hint">オープン前でも金種ごとに調整できます</span></div>
+    <div class="card-b">
+      <div class="notice info" style="margin-bottom:12px">${ic("wallet")}<span>ここで数えた現金がレジの手元資金(準備金)になります。内容は自動保存され、次に開いたときに復元されます。両替(金種の組み替え)もできます。</span></div>
+      <div class="row" style="margin-bottom:12px">
+        <button class="btn btn-ghost" id="exchangeBtn2">${ic("exchange")} 両替する</button>
+        ${last&&last.keepCounts?`<button class="btn btn-ghost" id="loadLastKeep">前回残した準備金を読込 (${yen(sumCounts(last.keepCounts))})</button>`:""}
+        <button class="btn btn-ghost" id="clearOpenCounts">枚数をクリア</button>
+      </div>
+      <div id="openTray"></div>
+      <button class="btn btn-primary btn-lg" id="doOpenBtn" style="margin-top:14px">${ic("unlock")} この現金でレジオープン</button>
+    </div>
+  </div>
+  ${S.pastSessions.length?`<div class="card"><div class="card-h"><h2>過去の営業</h2></div><div class="card-b">${
+    S.pastSessions.slice().reverse().slice(0,5).map(p=>`<div class="cart-total-row"><span>${fmtDate(p.openedAt)} ${fmtTime(p.openedAt)}〜${fmtTime(p.closedAt)}(${saleCount(p)}件)</span><span class="num" style="font-weight:700">${yen(sessCashSales(p))}</span></div>`).join("")
+  }</div></div>`:""}`;
+  const drawTray=()=>renderDenomTray($("openTray"),D.drawer,{footLabel:"ドロア合計",onChange:()=>saveDevice()});
+  drawTray();
+  const ll=$("loadLastKeep");
+  if(ll)ll.onclick=()=>{D.drawer={...emptyCounts(),...last.keepCounts};saveDevice();drawTray();toast("前回の抜き取り分を読み込みました");};
+  $("clearOpenCounts").onclick=()=>{D.drawer=emptyCounts();saveDevice();drawTray();toast("ドロアを空にしました");};
+  $("exchangeBtn2").onclick=()=>openExchangeModal(()=>{renderCash();});
+  $("doOpenBtn").onclick=()=>{
+    const t=sumCounts(D.drawer);
+    confirmDlg("レジオープン",`準備金 <b class="num">${yen(t)}</b> でオープンします。よろしいですか?`,"オープンする",()=>{
+      openSession(D.drawer);renderCash();
+    });
+  };
+}
+
+/* ── 中間点検 ── */
+function openAuditModal(){
+  const counts=emptyCounts();
+  openModal(`<h3><span class="hicon">${ic("search")}</span> 中間点検<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+    <p style="font-size:.82rem;color:var(--sub);margin-bottom:10px">ドロア内の現金をすべて数えて入力してください。点検票(PDF伝票)を印刷・保存できます。</p>
+    <div id="auditTray"></div><div id="auditDiff"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn btn-ghost" id="auditPrint">${ic("printer")} 点検票を印刷 / PDF</button>
+      <button class="btn btn-primary" onclick="closeModal()">点検を終了</button>
+    </div>`);
+  const upd=total=>{
+    const exp=sessExpected(S.session);const diff=total-exp;
+    $("auditDiff").innerHTML=`<div class="diff-banner ${diff===0?"ok":diff>0?"over":"short"}">
+      <span>${diff===0?ic("check")+" 過不足なし":diff>0?ic("alert")+" 過剰(多い)":ic("alert")+" 不足(足りない)"}<br><small style="font-weight:400">理論在高 ${yen(exp)}</small></span>
+      <span class="num">${diff>0?"+":""}${yen(diff)}</span></div>`;
+  };
+  renderDenomTray($("auditTray"),counts,{footLabel:"実在高",onChange:upd});
+  $("auditPrint").onclick=()=>{
+    if(!S.session){toast("営業中のみ点検票を発行できます",true);return;}
+    printVoucher(buildAuditVoucher(S.session,counts,Date.now()));
+  };
+}
+
+/* ── クローズウィザード ── */
+function renderCloseWizard(){
+  const w=$("closeWizard");if(!w)return;
+  const sess=S.session;
+  const steps=`<div class="wizard-steps">
+    <div class="wstep ${closeStep>=1?(closeStep>1?"done":"on"):""}">1. 実査</div>
+    <div class="wstep ${closeStep>=2?(closeStep>2?"done":"on"):""}">2. 準備金抜き取り</div>
+    <div class="wstep ${closeStep>=3?"on":""}">3. 確定</div></div>`;
+
+  if(closeStep===0){
+    w.innerHTML=`<p style="font-size:.85rem;color:var(--sub);margin-bottom:12px">営業終了時にドロアの現金を数え、理論在高と照合します。続けて、次回のために残す準備金と抜き取る売上金を計算します。</p>
+      <button class="btn btn-amber btn-lg" id="startClose">クローズ精算を開始</button>`;
+    $("startClose").onclick=()=>{closeStep=1;closeCounts=emptyCounts();renderCloseWizard();};
+    return;
+  }
+
+  if(closeStep===1){
+    w.innerHTML=steps+`<p style="font-size:.85rem;color:var(--sub);margin-bottom:10px">ドロア内の現金を<b>すべて</b>数えて入力してください(準備金も含む)。</p>
+      <div id="closeTray"></div><div id="closeDiff"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn btn-ghost" id="cwCancel">中止</button>
+        <button class="btn btn-primary" id="cwNext1">次へ:準備金の抜き取り</button>
+      </div>`;
+    const upd=total=>{
+      const exp=sessExpected(sess);const diff=total-exp;
+      $("closeDiff").innerHTML=`<div class="diff-banner ${diff===0?"ok":diff>0?"over":"short"}">
+        <span>${diff===0?ic("check")+" 過不足なし":diff>0?ic("alert")+" 過剰 ─ 違算あり":ic("alert")+" 不足 ─ 違算あり"}<br><small style="font-weight:400">理論在高 ${yen(exp)} / 実在高 ${yen(total)}</small></span>
+        <span class="num">${diff>0?"+":""}${yen(diff)}</span></div>`;
+    };
+    renderDenomTray($("closeTray"),closeCounts,{footLabel:"実在高(数えた合計)",onChange:upd});
+    $("cwCancel").onclick=()=>{closeStep=0;renderCloseWizard();};
+    $("cwNext1").onclick=()=>{
+      closeTarget=S.settings.defaultFloat||0;keepCounts=null;
+      const cnt=sumCounts(closeCounts),exp=sessExpected(sess);
+      const go=()=>{closeStep=2;renderCloseWizard();};
+      if(cnt===0&&exp>0){
+        confirmDlg("実在高が¥0です",`理論在高は <b class="num">${yen(exp)}</b> ですが、ドロアが本当に空(¥0)でよければこのまま進めます。`,"このまま進む",go,true);
+        return;
+      }
+      go();
+    };
+    return;
+  }
+
+  if(closeStep===2){
+    const actual=sumCounts(closeCounts);
+    w.innerHTML=steps+`
+      <div class="field"><label>次回の準備金(ドロアに残す目標額)</label>
+        <input type="number" inputmode="numeric" class="input big-num" id="floatTarget" value="${closeTarget}"></div>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn btn-ghost btn-sm" id="reSuggest">${ic("refresh")} 釣り銭向きの内訳を再提案</button>
+      </div>
+      <p style="font-size:.78rem;color:var(--faint);margin-bottom:8px">小銭・千円札を優先して残す提案です。&#8722;/&#65291;で1枚ずつ調整できます。</p>
+      <div id="keepTable"></div><div id="keepSummary"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn btn-ghost" id="cwBack2">戻る</button>
+        <button class="btn btn-primary" id="cwNext2">次へ:最終確認</button>
+      </div>`;
+    if(!keepCounts)keepCounts=suggestKeep(closeCounts,closeTarget).keep;
+    const draw=()=>{
+      $("keepTable").innerHTML=`<div class="denom-tray">${DENOMS.map(d=>{
+        const have=closeCounts[d]||0,k=keepCounts[d]||0;
+        return`<div class="keep-row">
+          <span class="denom-chip ${d<1000?"coin":""} ${DENOM_CLS[d]}" style="margin:0">${d>=1000?(d/1000)+"千":d}</span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div class="keep-detail">
+              <span class="kd have">在 ${have}</span>
+              <span class="kd keep">残す ${k}</span>
+              <span class="kd pull">抜く ${have-k}</span>
+            </div>
+            <div class="keep-ctl">
+              <button data-kd="${d}" ${k<=0?"disabled":""}>&minus;</button><span class="kc">${k}</span><button data-ki="${d}" ${k>=have?"disabled":""}>&plus;</button>
+            </div>
+          </div></div>`;}).join("")}</div>`;
+      const keepT=sumCounts(keepCounts),pullT=actual-keepT,gap=keepT-closeTarget;
+      $("keepSummary").innerHTML=`
+        <div class="stat-grid" style="margin-top:10px">
+          <div class="stat"><div class="s-lbl">残す(次回準備金)</div><div class="s-val green">${yen(keepT)}</div></div>
+          <div class="stat"><div class="s-lbl">抜き取り(売上回収)</div><div class="s-val">${yen(pullT)}</div></div>
+        </div>
+        ${gap!==0?`<div class="diff-banner ${gap>0?"over":"short"}" style="margin-top:8px"><span>目標 ${yen(closeTarget)} と ${gap>0?"超過":"不足"}</span><span class="num">${gap>0?"+":""}${yen(gap)}</span></div>`
+          :`<div class="diff-banner ok" style="margin-top:8px"><span>${ic("check")} 目標額ちょうどです</span><span class="num">${yen(closeTarget)}</span></div>`}`;
+      $("keepTable").querySelectorAll("[data-ki]").forEach(b=>b.onclick=()=>{const d=+b.dataset.ki;keepCounts[d]=(keepCounts[d]||0)+1;draw();});
+      $("keepTable").querySelectorAll("[data-kd]").forEach(b=>b.onclick=()=>{const d=+b.dataset.kd;keepCounts[d]=Math.max(0,(keepCounts[d]||0)-1);draw();});
+    };
+    draw();
+    $("floatTarget").oninput=()=>{closeTarget=Math.max(0,parseInt($("floatTarget").value)||0);};
+    $("reSuggest").onclick=()=>{keepCounts=suggestKeep(closeCounts,closeTarget).keep;draw();toast("内訳を再計算しました");};
+    $("cwBack2").onclick=()=>{closeStep=1;renderCloseWizard();};
+    $("cwNext2").onclick=()=>{closeStep=3;renderCloseWizard();};
+    return;
+  }
+
+  if(closeStep===3){
+    const actual=sumCounts(closeCounts),exp=sessExpected(sess),diff=actual-exp;
+    const keepT=sumCounts(keepCounts),pullT=actual-keepT;
+    const pullRows=DENOMS.filter(d=>(closeCounts[d]||0)-(keepCounts[d]||0)>0)
+      .map(d=>`${DENOM_LABEL[d]}×${(closeCounts[d]||0)-(keepCounts[d]||0)}`).join(" / ")||"なし";
+    w.innerHTML=steps+`
+      <div class="stat-grid">
+        <div class="stat"><div class="s-lbl">現金売上</div><div class="s-val green">${yen(sessCashSales(sess))}</div></div>
+        <div class="stat"><div class="s-lbl">理論在高</div><div class="s-val">${yen(exp)}</div></div>
+        <div class="stat"><div class="s-lbl">実在高</div><div class="s-val">${yen(actual)}</div></div>
+        <div class="stat"><div class="s-lbl">違算(過不足)</div><div class="s-val ${diff===0?"green":"red"}">${diff>0?"+":""}${yen(diff)}</div></div>
+      </div>
+      <hr class="dash">
+      <div class="cart-total-row"><span>${ic("wallet")} 抜き取り(売上として回収)</span><span class="num" style="font-weight:700;font-size:1.1rem">${yen(pullT)}</span></div>
+      <p style="font-size:.78rem;color:var(--sub);font-family:var(--mono);margin:2px 0 8px">${pullRows}</p>
+      <div class="cart-total-row"><span>${ic("banknote")} ドロアに残す(次回準備金)</span><span class="num" style="font-weight:700;font-size:1.1rem;color:var(--green)">${yen(keepT)}</span></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn btn-ghost" id="cwBack3">戻る</button>
+        <button class="btn btn-danger" id="cwFinish">クローズを確定する</button>
+      </div>`;
+    $("cwBack3").onclick=()=>{closeStep=2;renderCloseWizard();};
+    $("cwFinish").onclick=()=>confirmDlg("レジクローズ","この営業を締めます。以降この営業への会計はできません。よろしいですか?","確定する",()=>{
+      sess.closedAt=Date.now();
+      sess.closeCounts={...closeCounts};sess.closeTotal=actual;
+      sess.expected=exp;sess.diff=diff;
+      sess.keepCounts={...keepCounts};sess.keepTotal=keepT;sess.pullTotal=pullT;
+      sess.status="closed"; // sessは既に S.sessions[] 内。営業中→クローズへ
+      D.drawer={...keepCounts};saveDevice();
+      closeStep=0;keepCounts=null;closeCounts=emptyCounts();
+      save();renderHeader();renderPOS();renderCash();
+      showCloseReport(sess);
+    },true);
+    return;
+  }
+}
+
+/* 次回準備金の内訳提案:小銭・千円札を優先して残す */
+function suggestKeep(counts,target){
+  const pref={1:50,5:20,10:50,50:20,100:50,500:20,1000:15,2000:0,5000:2,10000:0};
+  const keep=emptyCounts();let total=0;
+  const asc=[...DENOMS].reverse();
+  for(const d of asc){ // 小さい金種から、目安枚数まで
+    const k=Math.min(counts[d]||0,pref[d]||0,Math.floor((target-total)/d));
+    if(k>0){keep[d]=k;total+=k*d;}
+  }
+  for(const d of DENOMS){ // 足りない分は大きい金種で
+    if(total>=target)break;
+    const k=Math.min((counts[d]||0)-keep[d],Math.floor((target-total)/d));
+    if(k>0){keep[d]+=k;total+=k*d;}
+  }
+  for(const d of asc){ // 端数を小銭で微調整
+    while(total<target&&keep[d]<(counts[d]||0)&&total+d<=target){keep[d]++;total+=d;}
+  }
+  // 端数が残る場合、残している小銭と大きい金種を交換して目標ちょうどを狙う
+  let guard=40;
+  while(total<target&&guard>0){
+    guard--;
+    let improved=false;
+    for(const d of DENOMS){
+      const shortfall=target-total;
+      if(shortfall<=0)break;
+      if(keep[d]>=(counts[d]||0))continue;
+      if(d<=shortfall){keep[d]++;total+=d;improved=true;break;}
+      const removal=takeFromKept(keep,d-shortfall,d);
+      if(removal){for(const k in removal)keep[k]-=removal[k];keep[d]++;total=sumCounts(keep);improved=true;break;}
+    }
+    if(!improved)break;
+  }
+  return{keep,kept:total,shortfall:target-total};
+}
+/* keepの中(maxEx未満の金種)から金額amtちょうどを取り除ける組合せを探す(貪欲) */
+function takeFromKept(keep,amt,maxEx){
+  if(amt<=0)return null;
+  const rm={};let r=amt;
+  for(const d of DENOMS){if(d>=maxEx)continue;
+    const n=Math.min(keep[d]||0,Math.floor(r/d));
+    if(n>0){rm[d]=n;r-=n*d;}}
+  return r===0?rm:null;
+}
+
+/* ═══════════ 印刷伝票(業務用PDF) ═══════════ */
+function pad2(n){return String(n).padStart(2,"0");}
+function fmtFull(ts){const d=new Date(ts);return`${d.getFullYear()}/${pad2(d.getMonth()+1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;}
+function docNo(prefix,ts){const d=new Date(ts);return`${prefix}-${d.getFullYear()}${pad2(d.getMonth()+1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;}
+function durText(a,b){let m=Math.max(0,Math.round((b-a)/60000));const h=Math.floor(m/60);m%=60;return(h?h+"時間":"")+m+"分";}
+function signAmt(n){return n>0?"+"+yen(n):n<0?yen(n):"±¥0";}
+function pvHead(title,subEn,no,ts){
+  return`<div class="pv-head">
+    <div><div class="pv-org">${esc(S.settings.eventName||"イベント会計")}</div>
+      <div class="pv-title">${esc(title)}</div><div class="pv-sub">${subEn}</div></div>
+    <table class="pv-meta">
+      <tr><th>伝票番号 No.</th><td>${no}</td></tr>
+      <tr><th>発行日時</th><td>${fmtFull(ts)}</td></tr>
+    </table></div>`;
+}
+function kv(k,v){return`<div class="pv-kv"><span class="k">${k}</span><span class="v">${v}</span></div>`;}
+function pvSign(roles){return`<div class="pv-sign">${roles.map(r=>`<div class="box"><span class="lbl">${r} 印</span></div>`).join("")}</div>`;}
+function pvFoot(no){return`<div class="pv-foot"><span>${esc(S.settings.eventName||"イベント会計")} ／ キャッシュレジ Pro</span><span>${no}</span></div>`;}
+/* 実査金種テーブル。keepCounts を渡すと 残す/抜取 列つき(クローズ用) */
+function pvDenomTable(counts,keep){
+  let tQ=0,tK=0,tP=0,tA=0;
+  const rows=DENOMS.map(d=>{
+    const q=counts[d]||0,k=keep?(keep[d]||0):0,pull=q-k;
+    tQ+=q;tA+=q*d;if(keep){tK+=k;tP+=pull;}
+    if(!q&&!k)return"";
+    return keep
+      ?`<tr><td class="l">${DENOM_LABEL[d]}</td><td>${q}</td><td>${k}</td><td>${pull}</td><td>${(q*d).toLocaleString()}</td></tr>`
+      :`<tr><td class="l">${DENOM_LABEL[d]}</td><td>${q}</td><td>${(q*d).toLocaleString()}</td></tr>`;
+  }).join("");
+  const head=keep
+    ?`<tr><th>金種</th><th>在高(枚)</th><th>残す(枚)</th><th>抜取(枚)</th><th>在高金額</th></tr>`
+    :`<tr><th>金種</th><th>枚数</th><th>金額</th></tr>`;
+  const foot=keep
+    ?`<tr class="tot"><td class="l">合計</td><td>${tQ}</td><td>${tK}</td><td>${tP}</td><td>${tA.toLocaleString()}</td></tr>`
+    :`<tr class="tot"><td class="l">合計</td><td>${tQ}</td><td>${tA.toLocaleString()}</td></tr>`;
+  return`<table class="pv-tbl">${head}${rows||`<tr class="em"><td class="l" colspan="${keep?5:3}" style="text-align:center;color:#888">現金なし</td></tr>`}${foot}</table>`;
+}
+/* 中間点検票 */
+function buildAuditVoucher(sess,counts,issuedTs){
+  const exp=sessExpected(sess),actual=sumCounts(counts),diff=actual-exp;
+  const no=docNo("AUD",issuedTs);
+  return`<div class="pv">
+    ${pvHead("中 間 点 検 票","INTERIM CASH AUDIT SLIP",no,issuedTs)}
+    <div class="pv-sec"><div class="pv-sec-h">営業情報 <small>SESSION</small></div>
+      <div class="pv-grid">
+        ${kv("ステータス","営業中")}
+        ${kv("オープン日時",fmtFull(sess.openedAt))}
+        ${kv("点検時点の経過",durText(sess.openedAt,issuedTs))}
+        ${kv("会計件数",saleCount(sess)+" 件")}
+      </div></div>
+    <div class="pv-sec"><div class="pv-sec-h">現金サマリー <small>CASH SUMMARY</small></div>
+      <table class="pv-tbl">
+        <tr><td class="l">準備金(オープン時)</td><td>${yen(sess.openTotal)}</td></tr>
+        <tr><td class="l">現金売上</td><td>${yen(sessCashSales(sess))}</td></tr>
+        <tr><td class="l">キャッシュレス売上(参考・ドロア対象外)</td><td>${yen(sessCashlessSales(sess))}</td></tr>
+        <tr><td class="l">入金 計</td><td>${yen(sessPayin(sess))}</td></tr>
+        <tr><td class="l">出金 計</td><td>${yen(sessPayout(sess))}</td></tr>
+        <tr class="tot"><td class="l">理論在高 (A)</td><td>${yen(exp)}</td></tr>
+        <tr class="tot"><td class="l">実査在高 (B)</td><td>${yen(actual)}</td></tr>
+      </table></div>
+    <div class="pv-sec"><div class="pv-sec-h">実査金種内訳 <small>PHYSICAL COUNT</small></div>
+      ${pvDenomTable(counts)}</div>
+    <div class="pv-diff"><div class="lbl">過不足 (B − A)<small>CASH OVER / SHORT</small></div><div class="amt">${signAmt(diff)}</div></div>
+    <div class="pv-sec"><div class="pv-sec-h">所見・特記事項 <small>REMARKS</small></div><div class="pv-note"></div></div>
+    ${pvSign(["実査担当","確認者"])}
+    ${pvFoot(no)}
+  </div>`;
+}
+/* レジ精算票(クローズ) */
+function buildCloseVoucher(sess,issuedTs){
+  const no=docNo("CLS",issuedTs);
+  return`<div class="pv">
+    ${pvHead("レ ジ 精 算 票","CASH REGISTER CLOSING SLIP",no,issuedTs)}
+    <div class="pv-sec"><div class="pv-sec-h">営業情報 <small>SESSION</small></div>
+      <div class="pv-grid">
+        ${kv("オープン",fmtFull(sess.openedAt))}
+        ${kv("クローズ",fmtFull(sess.closedAt))}
+        ${kv("営業時間",durText(sess.openedAt,sess.closedAt))}
+        ${kv("会計件数",saleCount(sess)+" 件")}
+      </div></div>
+    <div class="pv-sec"><div class="pv-sec-h">精算サマリー <small>SETTLEMENT</small></div>
+      <table class="pv-tbl">
+        <tr><td class="l">準備金(オープン時)</td><td>${yen(sess.openTotal)}</td></tr>
+        <tr><td class="l">現金売上 (${saleCount(sess)}件)</td><td>${yen(sessCashSales(sess))}</td></tr>
+        <tr><td class="l">キャッシュレス売上(参考・ドロア対象外)</td><td>${yen(sessCashlessSales(sess))}</td></tr>
+        <tr><td class="l">入金 計</td><td>${yen(sessPayin(sess))}</td></tr>
+        <tr><td class="l">出金 計</td><td>${yen(sessPayout(sess))}</td></tr>
+        <tr class="tot"><td class="l">理論在高 (A)</td><td>${yen(sess.expected)}</td></tr>
+        <tr class="tot"><td class="l">実在高 (B)</td><td>${yen(sess.closeTotal)}</td></tr>
+        <tr><td class="l">違算 過不足 (B − A)</td><td>${signAmt(sess.diff)}</td></tr>
+        <tr><td class="l">次回準備金(ドロアに残す)</td><td>${yen(sess.keepTotal)}</td></tr>
+        <tr class="tot"><td class="l">抜き取り(売上として回収)</td><td>${yen(sess.pullTotal)}</td></tr>
+      </table></div>
+    <div class="pv-sec"><div class="pv-sec-h">金種内訳 <small>DENOMINATIONS</small></div>
+      ${pvDenomTable(sess.closeCounts,sess.keepCounts)}</div>
+    <div class="pv-diff"><div class="lbl">違算 (現金過不足)<small>CASH OVER / SHORT ・ 理論 ${yen(sess.expected)} → 実 ${yen(sess.closeTotal)}</small></div><div class="amt">${signAmt(sess.diff)}</div></div>
+    <div class="pv-sec"><div class="pv-sec-h">所見・特記事項 <small>REMARKS</small></div><div class="pv-note"></div></div>
+    ${pvSign(["精算担当","確認者","責任者"])}
+    ${pvFoot(no)}
+  </div>`;
+}
+function printVoucher(html){
+  $("print-area").innerHTML=html;
+  setTimeout(()=>window.print(),60);
+}
+
+/* 精算レポート(表示+印刷) */
+function showCloseReport(sess){
+  $("print-area").innerHTML=buildCloseVoucher(sess,sess.closedAt||Date.now());
+  openModal(`<h3><span class="hicon">${ic("checkCircle")}</span> クローズ完了<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+    <div class="diff-banner ${sess.diff===0?"ok":"short"}"><span>違算</span><span class="num">${sess.diff>0?"+":""}${yen(sess.diff)}</span></div>
+    <div class="stat-grid" style="margin:12px 0">
+      <div class="stat"><div class="s-lbl">売上回収額</div><div class="s-val green">${yen(sess.pullTotal)}</div></div>
+      <div class="stat"><div class="s-lbl">次回準備金</div><div class="s-val">${yen(sess.keepTotal)}</div></div>
+    </div>
+    <p style="font-size:.82rem;color:var(--sub);margin-bottom:12px">抜き取った ${yen(sess.pullTotal)} を売上金として金庫等へ。残り ${yen(sess.keepTotal)} は次回オープン時に「前回残した準備金を読込」で呼び出せます。</p>
+    <div class="row">
+      <button class="btn btn-ghost" onclick="window.print()">${ic("printer")} 精算票を印刷 / PDF保存</button>
+      <button class="btn btn-primary" onclick="closeModal()">閉じる</button>
+    </div>`);
+}
+
+/* ═══════════ 集金(割り勘・リスト) ═══════════ */
+function calcSplit(){
+  const total=parseInt($("splitTotal").value)||0, people=parseInt($("splitPeople").value)||0;
+  const unit=parseInt($("splitUnit").value)||1;
+  const box=$("splitResult");
+  if(total<=0||people<=0){box.innerHTML="";return;}
+  const per=Math.ceil(total/people/unit)*unit;
+  const collected=per*people, surplus=collected-total;
+  box.innerHTML=`<hr class="dash">
+    <div class="stat-grid">
+      <div class="stat"><div class="s-lbl">一人あたり</div><div class="s-val green">${yen(per)}</div></div>
+      <div class="stat"><div class="s-lbl">集まる金額</div><div class="s-val">${yen(collected)}</div></div>
+      <div class="stat"><div class="s-lbl">${surplus>=0?"余り(予備費)":"不足"}</div><div class="s-val ${surplus<0?"red":""}">${yen(surplus)}</div></div>
+    </div>
+    <button class="btn btn-primary btn-block" style="margin-top:12px" id="splitToList">${people}人分 @${yen(per)} で集金リストを作成</button>`;
+  $("splitToList").onclick=()=>{
+    for(let i=1;i<=people;i++)S.members.push({id:uid(),name:`参加者${S.members.length+1}`,amount:per,paidAt:null,txId:null});
+    save();renderCollect();toast(`${people}人をリストに追加しました(名前は編集ボタンで変更できます)`);
+  };
+}
+["splitTotal","splitPeople","splitUnit"].forEach(id=>$(id).addEventListener("input",calcSplit));
+
+function activeMembers(){return(S.members||[]).filter(m=>!m.deletedAt);}
+/* 全端末横断の集金売上(非void)。二重集金検出に使用 */
+function collectionTxs(){const out=[];allSessions().forEach(s=>validTx(s).forEach(t=>{if(t.type==="sale"&&t.memberId)out.push({tx:t,session:s});}));return out;}
+function doubleCollections(){const by={};collectionTxs().forEach(e=>{(by[e.tx.memberId]=by[e.tx.memberId]||[]).push(e);});return Object.keys(by).filter(mid=>by[mid].length>=2).map(mid=>({memberId:mid,entries:by[mid]}));}
+/* 集金売上を赤伝取消(自レジのみ)。memberの支払リンクは残る非voidへ張り替え */
+function voidCollectionTx(txId){
+  let target=null,sess=null;
+  allSessions().forEach(s=>{const t=s.transactions.find(x=>x.id===txId);if(t){target=t;sess=s;}});
+  if(!target)return;
+  if(sess.ownerDeviceId&&sess.ownerDeviceId!==D.deviceId){toast("この取引はレジ"+(sess.registerNo||"?")+"で取り消してください",true);return;}
+  confirmDlg("集金を取消",`${yen(target.total)} の集金を赤伝で取り消します。`,"取り消す",()=>{
+    target.voided=true;
+    const m=(S.members||[]).find(x=>x.id===target.memberId);
+    if(m){let alt=null;allSessions().forEach(s=>s.transactions.forEach(t=>{if(t.type==="sale"&&t.memberId===m.id&&t.id!==txId&&!t.voided)alt=t;}));
+      if(alt){m.txId=alt.id;}else{m.paidAt=null;m.txId=null;}}
+    save();renderCollect();renderHeader();toast("取り消しました");
+  },true);
+}
+function renderCollect(){
+  calcSplit();
+  const list=$("memberList");
+  const members=activeMembers();
+  const exp=members.reduce((a,m)=>a+m.amount,0);
+  const got=members.filter(m=>m.paidAt).reduce((a,m)=>a+m.amount,0);
+  const unpaid=members.filter(m=>!m.paidAt).length;
+  const dups=doubleCollections();
+  const dupHtml=dups.length?`<div class="notice warn" style="margin-bottom:10px">${ic("alert")}<div style="min-width:0"><b>二重集金の可能性 ${dups.length}件</b>${dups.map(d=>{const m=(S.members||[]).find(x=>x.id===d.memberId);const nm=m?esc(m.name):"参加者";
+    return`<div style="margin-top:6px;font-size:.82rem">${nm}：${d.entries.map(e=>{const own=!e.session.ownerDeviceId||e.session.ownerDeviceId===D.deviceId;return`<span class="num">レジ${e.tx.registerNo||e.session.registerNo||"-"}・${esc(staffName(e.tx.operatorNo))}・${yen(e.tx.total)}</span> ${own?`<button class="btn btn-sm btn-soft-danger" data-voidcol="${e.tx.id}">取消</button>`:`<span class="tag">他レジで取消</span>`}`;}).join(" ／ ")}</div>`;}).join("")}</div></div>`:"";
+  $("collectSummary").innerHTML=dupHtml+(members.length?`
+    <div class="cart-total-row"><span>回収状況 <span class="tag">未払 ${unpaid}人</span></span><span class="num" style="font-weight:700">${yen(got)} / ${yen(exp)}</span></div>
+    <div class="collect-progress"><div class="fill" style="width:${exp?Math.min(100,got/exp*100):0}%"></div></div>`:"");
+  $("collectSummary").querySelectorAll("[data-voidcol]").forEach(b=>b.onclick=()=>voidCollectionTx(b.dataset.voidcol));
+  if(!members.length){list.innerHTML=`<div class="empty-msg">参加者を追加するか、上の割り勘計算から一括作成できます。<br>「支払済にする」でレジの現金売上として記録されます。</div>`;return;}
+  list.innerHTML=members.map(m=>`<div class="member-row">
+    <button class="icon-btn" data-medit="${m.id}" aria-label="編集">${ic("pencil")}</button>
+    <span class="m-name">${esc(m.name)}</span>
+    <span class="m-amt">${yen(m.amount)}</span>
+    ${m.paidAt?`<span class="paid-chip">${ic("check")} ${fmtTime(m.paidAt)}</span><button class="btn btn-sm btn-ghost" data-munpay="${m.id}">取消</button>`
+      :`<button class="btn btn-sm btn-primary" data-mpay="${m.id}">支払済にする</button>`}
+    <button class="icon-btn" data-mdel="${m.id}" aria-label="削除" style="color:var(--red)">${ic("trash")}</button>
+  </div>`).join("");
+  list.querySelectorAll("[data-mpay]").forEach(b=>b.onclick=()=>payMember(b.dataset.mpay));
+  list.querySelectorAll("[data-munpay]").forEach(b=>b.onclick=()=>unpayMember(b.dataset.munpay));
+  list.querySelectorAll("[data-mdel]").forEach(b=>b.onclick=()=>{
+    const m=S.members.find(x=>x.id===b.dataset.mdel);
+    confirmDlg("参加者を削除",`「${esc(m.name)}」を削除しますか?(記録済みの入金は履歴に残ります)`,"削除",()=>{m.deletedAt=Date.now();save();renderCollect();},true);
+  });
+  list.querySelectorAll("[data-medit]").forEach(b=>b.onclick=()=>{
+    const m=S.members.find(x=>x.id===b.dataset.medit);
+    openModal(`<h3>参加者を編集<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+      <div class="field"><label>名前</label><input class="input" id="emName" value="${esc(m.name)}"></div>
+      <div class="field"><label>金額</label><input type="number" inputmode="numeric" class="input big-num" id="emAmt" value="${m.amount}"></div>
+      <button class="btn btn-primary btn-block" id="emSave">保存</button>`);
+    $("emSave").onclick=()=>{m.name=$("emName").value.trim()||m.name;m.amount=Math.max(0,parseInt($("emAmt").value)||0);save();closeModal();renderCollect();};
+  });
+}
+function payMember(id){
+  const m=S.members.find(x=>x.id===id);if(!m)return;
+  if(!S.session){toast("先にレジオープンしてください(現金管理タブ)",true);return;}
+  const tx=stampTx({id:uid(),time:Date.now(),type:"sale",items:[{name:`集金:${m.name}`,price:m.amount,qty:1}],subtotal:m.amount,discount:0,total:m.amount,tendered:m.amount,change:0,method:"cash",memo:"集金",memberId:m.id,receiptNo:nextReceiptNo()});
+  S.session.transactions.push(tx);
+  m.paidAt=Date.now();m.txId=tx.id;m.sessionId=S.session.id;m.paidBy={registerNo:D.registerNo,operatorNo:D.operatorNo};
+  save();renderCollect();toast(`${m.name}さん ${yen(m.amount)} を受領しました`);
+}
+function unpayMember(id){
+  const m=S.members.find(x=>x.id===id);if(!m)return;
+  confirmDlg("支払を取消",`「${esc(m.name)}」の支払記録を取り消します。レジの入金記録も取消(赤伝)されます。`,"取り消す",()=>{
+    if(m.txId){
+      const pool=(S.session&&S.session.id===m.sessionId)?S.session.transactions
+        :(S.pastSessions.find(s=>s.id===m.sessionId)||{transactions:[]}).transactions;
+      const tx=pool.find(t=>t.id===m.txId);if(tx)tx.voided=true;
+    }
+    m.paidAt=null;m.txId=null;m.sessionId=null;
+    save();renderCollect();toast("取り消しました");
+  },true);
+}
+$("memberAddBtn").onclick=()=>{
+  const n=$("memberName").value.trim(),a=parseInt($("memberAmt").value)||0;
+  if(!n){toast("名前を入力してください",true);return;}
+  if(a<=0){toast("金額を入力してください",true);return;}
+  S.members.push({id:uid(),name:n,amount:a,paidAt:null,txId:null});
+  $("memberName").value="";save();renderCollect();
+};
+$("memberBulkBtn").onclick=()=>{
+  openModal(`<h3>まとめて追加<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+    <div class="row">
+      <div class="field"><label>人数</label><input type="number" inputmode="numeric" class="input big-num" id="bkN" placeholder="0"></div>
+      <div class="field"><label>一人あたり金額</label><input type="number" inputmode="numeric" class="input big-num" id="bkA" placeholder="0"></div>
+    </div>
+    <button class="btn btn-primary btn-block" id="bkGo">追加する</button>`);
+  $("bkGo").onclick=()=>{
+    const n=parseInt($("bkN").value)||0,a=parseInt($("bkA").value)||0;
+    if(n<=0||a<=0){toast("人数と金額を入力してください",true);return;}
+    for(let i=1;i<=n;i++)S.members.push({id:uid(),name:`参加者${S.members.length+1}`,amount:a,paidAt:null,txId:null});
+    save();closeModal();renderCollect();toast(`${n}人追加しました`);
+  };
+};
+$("collectClearBtn").onclick=()=>{
+  if(!activeMembers().length)return;
+  confirmDlg("集金リストを空にする","参加者リストをすべて削除します(レジの入金記録は残ります)。","空にする",()=>{const now=Date.now();(S.members||[]).forEach(m=>{if(!m.deletedAt)m.deletedAt=now;});save();renderCollect();},true);
+};
+
+/* ═══════════ 履歴 ═══════════ */
+function allSessions(){return S.sessions.filter(s=>!s.deletedAt);}
+function renderHistory(){
+  const sel=$("histSession");
+  const sessions=allSessions().reverse();
+  sel.innerHTML=sessions.length?sessions.map((s,i)=>
+    `<option value="${s.id}" ${i===0?"selected":""}>${s.closedAt?"":"&#9679; "}${fmtDate(s.openedAt)} ${fmtTime(s.openedAt)}〜${s.closedAt?fmtTime(s.closedAt):"営業中"}</option>`).join("")
+    :`<option value="">履歴なし</option>`;
+  sel.onchange=drawTxList;drawTxList();
+}
+function txTitle(t){
+  if(t.type==="sale")return t.items?t.items.map(i=>`${i.name}${i.qty>1?"×"+i.qty:""}`).join("、"):"売上";
+  if(t.type==="payin")return"入金"+(t.memo?`(${t.memo})`:"");
+  if(t.type==="payout")return"出金"+(t.memo?`(${t.memo})`:"");
+  if(t.type==="refund")return"返品"+(t.memo?`(${t.memo})`:"");
+  if(t.type==="exchange")return"両替";
+  return"取引";
+}
+function drawTxList(){
+  const sess=allSessions().find(s=>s.id===$("histSession").value);
+  const box=$("txList");
+  if(!sess||!sess.transactions.length){box.innerHTML=`<div class="empty-msg">取引がありません</div>`;return;}
+  const icon={sale:ic("cart"),payin:ic("payin"),payout:ic("payout"),refund:ic("undo"),exchange:ic("exchange")};
+  box.innerHTML=sess.transactions.slice().reverse().map(t=>{
+    const sign=txSign(t);
+    return`<div class="tx-row ${t.voided?"voided":""}">
+      <div class="tx-ic ${t.type}">${icon[t.type]||ic("file")}</div>
+      <div class="tx-main">
+        <div class="tx-t">${esc(txTitle(t))}${t.type==="sale"&&t.method==="cashless"?' <span class="tag">キャッシュレス</span>':""}${t.voided?' <span class="tag">取消済</span>':""}</div>
+        <div class="tx-s">${fmtTime(t.time)}${t.receiptNo?` ・ ${t.receiptNo}`:""}${t.operatorNo!=null?` ・ ${esc(staffName(t.operatorNo))}`:""}${t.type==="sale"?(t.method==="cashless"?" ─ 現金授受なし":` ─ 預り${yen(t.tendered)} / 釣り${yen(t.change)}`):""}${t.type==="exchange"&&t.memo?` ─ ${esc(t.memo)}`:""}${t.discount?` ─ 値引${yen(t.discount)}`:""}</div>
+      </div>
+      <div>
+        <div class="tx-amt ${sign<0?"minus":""}">${sign<0?"−":sign===0?"±":""}${yen(t.total)}</div>
+        ${!t.voided&&!sess.closedAt?`<button class="btn btn-sm btn-soft-danger" data-void="${t.id}" style="margin-top:4px">取消</button>`:""}
+      </div></div>`;
+  }).join("");
+  box.querySelectorAll("[data-void]").forEach(b=>b.onclick=()=>{
+    const t=sess.transactions.find(x=>x.id===b.dataset.void);
+    const voidMsg=t.type==="exchange"
+      ?`${fmtTime(t.time)}「両替」の記録を取り消します(合計金額・理論在高には影響しません)。`
+      :`${fmtTime(t.time)}「${esc(txTitle(t))}」${yen(t.total)} を取り消します(赤伝)。ドロア理論在高から差し引かれます。`;
+    confirmDlg("取引を取消",voidMsg,"取り消す",()=>{
+      t.voided=true;
+      const m=S.members.find(x=>x.txId===t.id);if(m){m.paidAt=null;m.txId=null;}
+      save();drawTxList();renderCart();renderHeader();toast("取り消しました");
+    },true);
+  });
+}
+$("csvBtn").onclick=()=>{
+  const sess=allSessions().find(s=>s.id===$("histSession").value);
+  if(!sess){toast("出力する履歴がありません",true);return;}
+  const rows=[["日時","伝票番号","レジ","担当","種別","支払方法","内容","金額","預り","釣り","値引","状態","メモ"]];
+  sess.transactions.forEach(t=>rows.push([fmtDateTime(t.time),t.receiptNo||"",t.registerNo!=null?t.registerNo:(sess.registerNo!=null?sess.registerNo:""),staffName(t.operatorNo),
+    {sale:"売上",payin:"入金",payout:"出金",refund:"返品",exchange:"両替"}[t.type]||t.type,
+    t.type==="sale"?(t.method==="cashless"?"キャッシュレス":"現金"):"",
+    txTitle(t),t.total*txSign(t),t.tendered||"",t.change||"",t.discount||"",t.voided?"取消":"有効",t.memo||""]));
+  rows.push([]);
+  rows.push(["準備金",sess.openTotal],["現金売上",sessCashSales(sess)],["キャッシュレス売上",sessCashlessSales(sess)],["総売上",sessGrossSales(sess)],["入金計",sessPayin(sess)],["出金計",sessPayout(sess)]);
+  if(sess.closedAt)rows.push(["理論在高",sess.expected],["実在高",sess.closeTotal],["違算",sess.diff],["次回準備金",sess.keepTotal],["抜き取り",sess.pullTotal]);
+  const csv="\uFEFF"+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(",")).join("\r\n");
+  downloadFile(csv,`売上明細_${fmtDate(sess.openedAt).replace("/","-")}.csv`,"text/csv");
+  toast("CSVをダウンロードしました");
+};
+function downloadFile(content,name,mime){
+  const blob=new Blob([content],{type:mime+";charset=utf-8"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;a.rel="noopener";
+  if("download" in a){
+    a.download=name;
+    document.body.appendChild(a);a.click();a.remove();
+  }else{ // 旧iOS等: download未対応 → 新規タブで開き、共有シートから保存してもらう
+    window.open(url,"_blank");
+    toast("開いたページを「共有 → ファイルに保存」で保存してください");
+  }
+  setTimeout(()=>URL.revokeObjectURL(url),15000); // iOS Safari は即revokeすると保存に失敗する
+}
+
+/* ═══════════ レポート ═══════════ */
+/* 全端末sessionsを合算 */
+function aggregate(sessions){
+  const a={gross:0,cash:0,cashless:0,payin:0,payout:0,saleCount:0,diff:0,closedCount:0,openCount:0,byProd:{},byHour:{},firstTs:{},byReg:{},byOp:{},openRegs:{}};
+  sessions.forEach(s=>{
+    a.gross+=sessGrossSales(s);a.cash+=sessCashSales(s);a.cashless+=sessCashlessSales(s);a.payin+=sessPayin(s);a.payout+=sessPayout(s);
+    if(s.status==="closed"||s.closedAt){a.closedCount++;if(typeof s.diff==="number")a.diff+=s.diff;}
+    else{a.openCount++;if(s.registerNo!=null)a.openRegs[s.registerNo]=true;}
+    validTx(s).filter(t=>t.type==="sale").forEach(t=>{
+      a.saleCount++;
+      (t.items||[]).forEach(i=>{const k=i.name;a.byProd[k]=a.byProd[k]||{qty:0,amt:0};a.byProd[k].qty+=i.qty;a.byProd[k].amt+=i.price*i.qty;});
+      const h=new Date(t.time).getHours();a.byHour[h]=(a.byHour[h]||0)+t.total;if(a.firstTs[h]===undefined||t.time<a.firstTs[h])a.firstTs[h]=t.time;
+      const rn=(t.registerNo!=null?t.registerNo:(s.registerNo!=null?s.registerNo:"-"));a.byReg[rn]=a.byReg[rn]||{amt:0,cnt:0};a.byReg[rn].amt+=t.total;a.byReg[rn].cnt++;
+      const opk=(t.operatorNo==null?"__none":t.operatorNo);a.byOp[opk]=a.byOp[opk]||{amt:0,cnt:0,op:(t.operatorNo!=null?t.operatorNo:null)};a.byOp[opk].amt+=t.total;a.byOp[opk].cnt++;
+    });
+  });
+  return a;
+}
+function mdLastSyncText(){return(MULTI_DEVICE&&mdLastSync)?" / 最終同期 "+fmtTime(mdLastSync):"";}
+function renderReport(){
+  const root=$("reportRoot");
+  const sessions=allSessions();
+  if(!sessions.length){root.innerHTML=`<div class="card"><div class="card-b"><div class="empty-msg">まだ営業データがありません。レジオープンして販売を始めましょう。</div></div></div>`;return;}
+  const a=aggregate(sessions);
+  const cnt=a.saleCount,avg=cnt?Math.round(a.gross/cnt):0;
+  const regNos=Object.keys(a.byReg).sort((x,y)=>(""+x).localeCompare(""+y,undefined,{numeric:true}));
+  const activeRegs=Math.max(a.openCount,Object.keys(a.openRegs).length);
+  const hours=Object.keys(a.byHour).map(Number).sort((x,y)=>a.firstTs[x]-a.firstTs[y]);
+  let barsHtml=`<div class="empty-msg">売上がまだありません</div>`;
+  if(hours.length){const max=Math.max(...Object.values(a.byHour));
+    barsHtml=`<div class="bar-chart">${hours.map(h=>{const v=a.byHour[h]||0;return`<div class="bar-col"><span class="b-val">${v?(v>=10000?Math.round(v/1000)+"k":v.toLocaleString()):""}</span><div class="bar" style="height:${max?Math.max(2,v/max*100):2}%"></div><span class="b-lbl">${h}時</span></div>`;}).join("")}</div>`;}
+  const rank=Object.entries(a.byProd).sort((x,y)=>y[1].amt-x[1].amt);
+  const opRows=Object.keys(a.byOp).map(k=>a.byOp[k]).sort((x,y)=>y.amt-x.amt);
+  const closed=sessions.filter(s=>s.status==="closed"||s.closedAt);
+  root.innerHTML=`
+  <div class="card">
+    <div class="card-h"><h2><span class="hicon">${ic("chart")}</span>全体サマリー（全レジ合算）</h2><span class="hint">稼働レジ ${activeRegs||1}台${mdLastSyncText()}</span></div>
+    <div class="card-b"><div class="stat-grid">
+      <div class="stat"><div class="s-lbl">総売上</div><div class="s-val green">${yen(a.gross)}</div></div>
+      <div class="stat"><div class="s-lbl">現金売上</div><div class="s-val">${yen(a.cash)}</div></div>
+      <div class="stat"><div class="s-lbl">キャッシュレス</div><div class="s-val">${yen(a.cashless)}</div></div>
+      <div class="stat"><div class="s-lbl">会計数</div><div class="s-val">${cnt}<span style="font-size:.8rem">件</span></div></div>
+      <div class="stat"><div class="s-lbl">平均客単価</div><div class="s-val">${yen(avg)}</div></div>
+      <div class="stat"><div class="s-lbl">違算計(締め済)</div><div class="s-val ${a.diff===0?"":"red"}">${a.diff>0?"+":""}${yen(a.diff)}</div></div>
+    </div></div>
+  </div>
+  <div class="card"><div class="card-h"><h2><span class="hicon">${ic("wallet")}</span>レジ別</h2></div><div class="card-b">${
+    regNos.length?regNos.map(rn=>{const r=a.byReg[rn];const open=sessions.some(s=>(s.status==="open"&&!s.closedAt)&&(""+s.registerNo===""+rn));
+      return`<div class="rank-row"><span class="rk ${open?"top":""}">${rn}</span><span class="r-name">レジ${rn} ${open?'<span class="tag" style="color:var(--green)">営業中</span>':""}</span><span class="r-qty">${r.cnt}件</span><span class="r-amt">${yen(r.amt)}</span></div>`;}).join("")
+    :`<div class="empty-msg">データなし</div>`}</div></div>
+  <div class="card"><div class="card-h"><h2><span class="hicon">${ic("users")}</span>操作者別</h2></div><div class="card-b">${
+    opRows.length?opRows.map((o,i)=>`<div class="rank-row"><span class="rk ${i<3?"top":""}">${i+1}</span><span class="r-name">${o.op==null?"担当未設定":esc(staffName(o.op))}</span><span class="r-qty">${o.cnt}件</span><span class="r-amt">${yen(o.amt)}</span></div>`).join("")
+    :`<div class="empty-msg">データなし</div>`}</div></div>
+  <div class="card"><div class="card-h"><h2><span class="hicon">${ic("clock")}</span>時間帯別売上</h2></div><div class="card-b">${barsHtml}</div></div>
+  <div class="card"><div class="card-h"><h2><span class="hicon">${ic("trophy")}</span>商品別ランキング</h2></div><div class="card-b">${
+    rank.length?rank.map(([name,v],i)=>`<div class="rank-row"><span class="rk ${i<3?"top":""}">${i+1}</span><span class="r-name">${esc(name)}</span><span class="r-qty">${v.qty}点</span><span class="r-amt">${yen(v.amt)}</span></div>`).join("")
+    :`<div class="empty-msg">売上がまだありません</div>`}</div></div>
+  <div class="card"><div class="card-h"><h2><span class="hicon">${ic("calendar")}</span>全体精算（締め済 ${closed.length}件）</h2>${closed.length?`<button class="btn btn-sm btn-primary" id="masterVoucherBtn">${ic("printer")} マスター精算票</button>`:""}</div>
+    <div class="card-b">${
+    closed.length?closed.slice().reverse().map(p=>`<div class="tx-row"><div class="tx-main">
+      <div class="tx-t">レジ${p.registerNo||"-"}・${fmtDate(p.openedAt)} ${fmtTime(p.openedAt)}〜${p.closedAt?fmtTime(p.closedAt):""}</div>
+      <div class="tx-s">${saleCount(p)}件 / 違算 ${(p.diff||0)>0?"+":""}${yen(p.diff||0)} / 回収 ${yen(p.pullTotal||0)}</div></div>
+      <div style="display:flex;align-items:center;gap:10px"><div class="tx-amt">${yen(sessCashSales(p))}</div>
+      <button class="icon-btn" data-reprint="${p.id}" aria-label="精算票を再発行" title="精算票を印刷 / PDF">${ic("printer")}</button></div></div>`).join("")
+    :`<div class="empty-msg">締め済みの営業はまだありません。各レジをクローズすると集計されます。</div>`}</div></div>`;
+  const mb=$("masterVoucherBtn");if(mb)mb.onclick=()=>printVoucher(buildMasterVoucher(allSessions(),Date.now()));
+  root.querySelectorAll("[data-reprint]").forEach(b=>b.onclick=()=>{const p=allSessions().find(s=>s.id===b.dataset.reprint);if(p)printVoucher(buildCloseVoucher(p,p.closedAt||Date.now()));});
+}
+/* マスター精算票(全レジ合算) */
+function buildMasterVoucher(sessions,issuedTs){
+  const closed=sessions.filter(s=>s.status==="closed"||s.closedAt);
+  const no=docNo("MST",issuedTs);
+  let tOpen=0,tCash=0,tCl=0,tPayin=0,tPayout=0,tActual=0,tDiff=0,tKeep=0,tPull=0,tSaleCnt=0;
+  const rows=closed.map(s=>{
+    const cash=sessCashSales(s),cl=sessCashlessSales(s),act=(s.closeTotal!=null?s.closeTotal:0),diff=(typeof s.diff==="number"?s.diff:0),pull=s.pullTotal||0;
+    tOpen+=s.openTotal||0;tCash+=cash;tCl+=cl;tPayin+=sessPayin(s);tPayout+=sessPayout(s);tActual+=act;tDiff+=diff;tKeep+=(s.keepTotal||0);tPull+=pull;tSaleCnt+=saleCount(s);
+    return`<tr><td class="l">レジ${s.registerNo||"-"}</td><td>${yen(cash)}</td><td>${yen(cl)}</td><td>${yen(act)}</td><td>${signAmt(diff)}</td><td>${yen(pull)}</td></tr>`;
+  }).join("");
+  return`<div class="pv">
+    ${pvHead("全 体 精 算 票","MASTER SETTLEMENT SLIP",no,issuedTs)}
+    <div class="pv-sec"><div class="pv-sec-h">概要 <small>OVERVIEW</small></div>
+      <div class="pv-grid">${kv("対象レジ数",closed.length+" 台")}${kv("会計件数",tSaleCnt+" 件")}${kv("発行",fmtFull(issuedTs))}${kv("イベント",esc(S.settings.eventName||"イベント会計"))}</div></div>
+    <div class="pv-sec"><div class="pv-sec-h">レジ別内訳 <small>BY REGISTER</small></div>
+      <table class="pv-tbl"><tr><th>レジ</th><th>現金売上</th><th>ｷｬｯｼｭﾚｽ</th><th>実在高</th><th>違算</th><th>回収</th></tr>
+      ${rows||`<tr class="em"><td class="l" colspan="6" style="text-align:center;color:#888">締め済みなし</td></tr>`}
+      <tr class="tot"><td class="l">合計</td><td>${yen(tCash)}</td><td>${yen(tCl)}</td><td>${yen(tActual)}</td><td>${signAmt(tDiff)}</td><td>${yen(tPull)}</td></tr></table></div>
+    <div class="pv-sec"><div class="pv-sec-h">総合計 <small>GRAND TOTAL</small></div>
+      <table class="pv-tbl">
+        <tr><td class="l">総現金売上</td><td>${yen(tCash)}</td></tr>
+        <tr><td class="l">総キャッシュレス売上</td><td>${yen(tCl)}</td></tr>
+        <tr class="tot"><td class="l">総売上</td><td>${yen(tCash+tCl)}</td></tr>
+        <tr><td class="l">総入金</td><td>${yen(tPayin)}</td></tr>
+        <tr><td class="l">総出金</td><td>${yen(tPayout)}</td></tr>
+        <tr class="tot"><td class="l">総回収(売上金)</td><td>${yen(tPull)}</td></tr>
+        <tr><td class="l">総次回準備金</td><td>${yen(tKeep)}</td></tr>
+      </table></div>
+    <div class="pv-diff"><div class="lbl">総違算 (現金過不足)<small>TOTAL CASH OVER / SHORT</small></div><div class="amt">${signAmt(tDiff)}</div></div>
+    <div class="pv-sec"><div class="pv-sec-h">所見・特記事項 <small>REMARKS</small></div><div class="pv-note"></div></div>
+    ${pvSign(["総括担当","確認者","責任者"])}
+    ${pvFoot(no)}
+  </div>`;
+}
+
+/* ═══════════ 商品管理 ═══════════ */
+let npColor=PALETTE[0];
+function renderColorSwatches(){
+  $("npColors").innerHTML=PALETTE.map(c=>`<button type="button" class="swatch ${c===npColor?"sel":""}" style="background:${c}" data-c="${c}" aria-label="色 ${c}"></button>`).join("");
+  document.querySelectorAll("#npColors .swatch").forEach(b=>b.onclick=()=>{npColor=b.dataset.c;renderColorSwatches();});
+}
+$("npAddBtn").onclick=()=>{
+  const n=$("npName").value.trim(),p=parseInt($("npPrice").value)||0;
+  if(!n){toast("商品名を入力してください",true);return;}
+  if(p<0){toast("価格が不正です",true);return;}
+  S.products.push({id:uid(),name:n,price:p,color:npColor});
+  $("npName").value="";$("npPrice").value="";
+  save();renderProductManage();renderPOS();toast(`「${n}」を追加しました`);
+};
+function activeProducts(){return(S.products||[]).filter(p=>!p.deletedAt);}
+function renderProductManage(){
+  renderColorSwatches();
+  const active=activeProducts();
+  $("prodCountHint").textContent=`${active.length}件`;
+  const box=$("prodManageList");
+  if(!active.length){box.innerHTML=`<div class="empty-msg">商品がありません。上のフォームから追加してください。</div>`;return;}
+  box.innerHTML=active.map((p,i)=>`<div class="plist-row">
+    <span class="p-dot" style="background:${p.color}"></span>
+    <span class="p-name">${esc(p.name)}</span>
+    <span class="p-price num">${yen(p.price)}</span>
+    <button class="icon-btn" data-up="${p.id}" ${i===0?"disabled style='opacity:.3'":""} aria-label="上へ">${ic("chevronUp")}</button>
+    <button class="icon-btn" data-dn="${p.id}" ${i===active.length-1?"disabled style='opacity:.3'":""} aria-label="下へ">${ic("chevronDown")}</button>
+    <button class="icon-btn" data-pe="${p.id}" aria-label="編集">${ic("pencil")}</button>
+    <button class="icon-btn" data-px="${p.id}" style="color:var(--red)" aria-label="削除">${ic("trash")}</button>
+  </div>`).join("");
+  const swap=(id,dir)=>{const act=activeProducts();const ai=act.findIndex(p=>p.id===id);const aj=ai+dir;if(ai<0||aj<0||aj>=act.length)return;
+    const ri=S.products.indexOf(act[ai]),rj=S.products.indexOf(act[aj]);[S.products[ri],S.products[rj]]=[S.products[rj],S.products[ri]];save();renderProductManage();renderPOS();};
+  box.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>swap(b.dataset.up,-1));
+  box.querySelectorAll("[data-dn]").forEach(b=>b.onclick=()=>swap(b.dataset.dn,1));
+  box.querySelectorAll("[data-px]").forEach(b=>b.onclick=()=>{
+    const p=S.products.find(x=>x.id===b.dataset.px);
+    confirmDlg("商品を削除",`「${esc(p.name)}」を削除しますか?(過去の売上記録は残ります)`,"削除",()=>{p.deletedAt=Date.now();save();renderProductManage();renderPOS();},true);
+  });
+  box.querySelectorAll("[data-pe]").forEach(b=>b.onclick=()=>{
+    const p=S.products.find(x=>x.id===b.dataset.pe);let col=p.color;
+    openModal(`<h3>商品を編集<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+      <div class="field"><label>商品名</label><input class="input" id="epName" value="${esc(p.name)}"></div>
+      <div class="field"><label>価格(円)</label><input type="number" inputmode="numeric" class="input big-num" id="epPrice" value="${p.price}"></div>
+      <div class="field"><label>色</label><div class="color-swatches" id="epColors"></div></div>
+      <button class="btn btn-primary btn-block" id="epSave">保存</button>`);
+    const drawSw=()=>{$("epColors").innerHTML=PALETTE.map(c=>`<button type="button" class="swatch ${c===col?"sel":""}" style="background:${c}" data-c="${c}"></button>`).join("");
+      document.querySelectorAll("#epColors .swatch").forEach(s=>s.onclick=()=>{col=s.dataset.c;drawSw();});};
+    drawSw();
+    $("epSave").onclick=()=>{p.name=$("epName").value.trim()||p.name;p.price=Math.max(0,parseInt($("epPrice").value)||0);p.color=col;
+      save();closeModal();renderProductManage();renderPOS();toast("保存しました");};
+  });
+}
+
+/* ═══════════ 設定・データ ═══════════ */
+function renderSettings(){
+  $("setEventName").value=S.settings.eventName;
+  $("setDefaultFloat").value=S.settings.defaultFloat;
+  if($("cloudUrlInput")){$("cloudUrlInput").value=cloud.url;renderCloudStatus();}
+  $("storageStat").innerHTML=store.persistent
+    ?`${ic("checkCircle")} この端末のブラウザに自動保存中(過去 ${S.pastSessions.length} 営業分を保持)。<b>ブラウザのデータ消去を行うと記録も消えます。</b>大事な記録は下のバックアップで別途保存してください。`
+    :`${ic("alert")} 永続保存が使えない環境です。ページを閉じる前に必ずバックアップを保存してください。`;
+  renderDeviceSettings();renderStaff();
+}
+function renderDeviceSettings(){
+  if(!$("setRegNo"))return;
+  $("setRegNo").value=D.registerNo||1;
+  $("setRegName").value=D.registerName||"";
+  $("setMulti").checked=!!D.multiDevice;
+  $("curOperator").textContent=D.operatorNo!=null?staffName(D.operatorNo):"未設定";
+  $("deviceIdHint").textContent="端末ID "+String(D.deviceId).slice(0,6);
+}
+function renderStaff(){
+  const box=$("staffList");if(!box)return;
+  const staff=(S.staff||[]).filter(s=>!s.deletedAt).sort((a,b)=>a.no-b.no);
+  box.innerHTML=staff.length?staff.map(s=>`<div class="plist-row">
+    <span class="p-name">No.${s.no} ${esc(s.name)}</span>
+    <button class="icon-btn" data-sedit="${s.id}" aria-label="編集">${ic("pencil")}</button>
+    <button class="icon-btn" data-sdel="${s.id}" style="color:var(--red)" aria-label="削除">${ic("trash")}</button>
+  </div>`).join(""):`<div class="empty-msg">スタッフ未登録。番号タッチのログインを使うには追加してください（任意）。</div>`;
+  box.querySelectorAll("[data-sedit]").forEach(b=>b.onclick=()=>{
+    const s=S.staff.find(x=>x.id===b.dataset.sedit);
+    openModal(`<h3>スタッフを編集<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+      <div class="row"><div class="field"><label>番号</label><input type="number" inputmode="numeric" class="input big-num" id="esNo" value="${s.no}"></div>
+      <div class="field" style="flex:2"><label>表示名</label><input class="input" id="esName" value="${esc(s.name)}"></div></div>
+      <button class="btn btn-primary btn-block" id="esSave">保存</button>`);
+    $("esSave").onclick=()=>{const no=parseInt($("esNo").value)||s.no,nm=$("esName").value.trim()||s.name;
+      if(S.staff.some(x=>x!==s&&!x.deletedAt&&x.no===no)){toast("その番号は使用中です",true);return;}
+      s.no=no;s.name=nm;s.updatedAt=Date.now();save();closeModal();renderStaff();renderHeader();toast("保存しました");};
+  });
+  box.querySelectorAll("[data-sdel]").forEach(b=>b.onclick=()=>{
+    const s=S.staff.find(x=>x.id===b.dataset.sdel);
+    confirmDlg("スタッフを削除",`「No.${s.no} ${esc(s.name)}」を削除しますか?`,"削除",()=>{s.deletedAt=Date.now();s.updatedAt=Date.now();if(D.operatorNo===s.no){D.operatorNo=null;saveDevice();}save();renderStaff();renderDeviceSettings();renderHeader();},true);
+  });
+}
+/* スタッフ番号タッチでログイン */
+function openLogin(){
+  const staff=(S.staff||[]).filter(s=>!s.deletedAt).sort((a,b)=>a.no-b.no);
+  if(!staff.length){toast("先にスタッフを登録してください（設定→スタッフ）",true);return;}
+  openModal(`<h3><span class="hicon">${ic("users")}</span> 担当者ログイン<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+    <p style="font-size:.85rem;color:var(--sub);margin-bottom:12px">担当者の番号をタッチしてください。</p>
+    <div class="login-grid">${staff.map(s=>`<button class="login-btn ${s.no===D.operatorNo?"on":""}" data-op="${s.no}"><span class="no">${s.no}</span><span class="nm">${esc(s.name)}</span></button>`).join("")}</div>
+    <button class="btn btn-ghost btn-block" style="margin-top:8px" id="loginSkip">ログインせずに使う</button>`);
+  document.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>{D.operatorNo=+b.dataset.op;saveDevice();closeModal();renderHeader();renderDeviceSettings();toast(`${staffName(D.operatorNo)} でログイン`);});
+  $("loginSkip").onclick=()=>{D.operatorNo=null;saveDevice();closeModal();renderHeader();renderDeviceSettings();toast("担当者未設定で続けます");};
+}
+$("loginBtn").onclick=openLogin;
+$("setDeviceSave").onclick=()=>{
+  D.registerNo=Math.max(1,parseInt($("setRegNo").value)||1);
+  D.registerName=$("setRegName").value.trim();
+  const newMulti=$("setMulti").checked;const changed=newMulti!==D.multiDevice;
+  D.multiDevice=newMulti;saveDevice();renderHeader();renderDeviceSettings();
+  toast(changed?"保存しました（マルチ端末の切替は再読み込みで反映）":"この端末の設定を保存しました");
+};
+$("staffAddBtn").onclick=()=>{
+  const no=parseInt($("staffNo").value)||0,nm=$("staffNameInput").value.trim();
+  if(no<=0){toast("番号を入力してください",true);return;}
+  if(!nm){toast("表示名を入力してください",true);return;}
+  if((S.staff||[]).some(s=>!s.deletedAt&&s.no===no)){toast("その番号は使用中です",true);return;}
+  if(!S.staff)S.staff=[];
+  S.staff.push({id:uid(),no,name:nm,seq:0,updatedAt:Date.now(),deletedAt:null});
+  $("staffNo").value="";$("staffNameInput").value="";
+  save();renderStaff();toast(`No.${no} ${nm} を追加しました`);
+};
+$("setSaveBtn").onclick=()=>{
+  S.settings.eventName=$("setEventName").value.trim()||"イベント会計";
+  S.settings.defaultFloat=Math.max(0,parseInt($("setDefaultFloat").value)||0);
+  S.settings.updatedAt=Date.now();
+  save();renderHeader();toast("設定を保存しました");
+};
+$("backupBtn").onclick=()=>{
+  const d=new Date();
+  downloadFile(JSON.stringify(S,null,1),`レジバックアップ_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}.json`,"application/json");
+  toast("バックアップを保存しました");
+};
+$("restoreBtn").onclick=()=>$("restoreFile").click();
+$("restoreFile").addEventListener("change",e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{
+    const data=JSON.parse(r.result);
+    if(!data.settings||!Array.isArray(data.products))throw new Error("形式不正");
+    confirmDlg("バックアップから復元","現在のデータをすべて上書きします。よろしいですか?","復元する",()=>{
+      installState(data);
+      if(S.drawer){D.drawer={...emptyCounts(),...S.drawer};saveDevice();delete S.drawer;}
+      save();initAll();toast("復元しました");
+    },true);
+  }catch(err){toast("読み込めませんでした。バックアップファイルか確認してください",true);}};
+  r.readAsText(f);e.target.value="";
+});
+$("wipeBtn").onclick=()=>{
+  openModal(`<h3>全データを初期化<button class="close-x" onclick="closeModal()">&#10005;</button></h3>
+    <div class="notice warn">${ic("alert")}<span>商品・履歴・営業記録・設定を<b>すべて削除</b>し、初期状態に戻します。この操作は<b>取り消せません</b>。先にバックアップ保存をおすすめします。</span></div>
+    <div class="field"><label>確認のため <b>初期化</b> と入力してください</label><input class="input" id="wipeConfirm" placeholder="初期化" autocomplete="off"></div>
+    <div class="row">
+      <button class="btn btn-ghost" onclick="closeModal()">キャンセル</button>
+      <button class="btn btn-blue" id="wipeBackup">先にバックアップ</button>
+      <button class="btn btn-danger" id="wipeGo" disabled>初期化する</button>
+    </div>`);
+  $("wipeConfirm").oninput=()=>{$("wipeGo").disabled=$("wipeConfirm").value.trim()!=="初期化";};
+  $("wipeBackup").onclick=()=>$("backupBtn").click();
+  $("wipeGo").onclick=()=>{installState(defaultState());S.productSeed=PRODUCT_SEED;D.drawer=emptyCounts();D.receiptSeq=0;saveDevice();save();closeModal();initAll();toast("初期化しました");};
+};
+
+/* ═══════════ クラウド同期(GAS) ═══════════ */
+function saveCloudCfg(){try{localStorage.setItem(CLOUD_KEY,JSON.stringify({url:cloud.url,rev:cloud.rev}));}catch(e){}}
+function busyEditing(){return $("modalOv").classList.contains("show")||cart.length>0;}
+function syncLabel(){
+  if(!cloud.url)return"未接続";
+  if(cloudDirty&&syncStatus!=="syncing")return"保存待ち";
+  return{off:"未接続",idle:"同期済み",syncing:"同期中…",error:"未接続(オフライン)",conflict:"競合を解決しました"}[syncStatus]||"同期";
+}
+function renderSyncBadge(){
+  const el=$("syncChip");if(!el)return;
+  if(!cloud.url){el.style.display="none";return;}
+  el.style.display="flex";
+  let st=syncStatus;if(cloudDirty&&st==="idle")st="pending";
+  const cls=st==="idle"?"ok":(st==="error"||st==="conflict")?"err":"sync";
+  const label={idle:"同期済",syncing:"同期中",pending:"保存待ち",error:"未接続",conflict:"競合",off:"—"}[st]||"同期";
+  el.className="sync-chip "+cls;el.innerHTML=`${ic("cloud")}<span>${label}</span>`;
+}
+function renderCloudStatus(){
+  const line=$("cloudStatusLine");if(!line)return;
+  line.innerHTML=cloud.url
+    ?`${ic("check")} 接続先が設定されています ／ 状態: <b>${esc(syncLabel())}</b>（版 ${cloud.rev}）`
+    :`未接続です。GAS の <b>/exec</b> URL を貼り付けて「接続して同期」を押してください。`;
+}
+function setSync(s,msg){syncStatus=s;renderSyncBadge();if($("cloudStatusLine"))renderCloudStatus();if(msg)toast(msg,s==="error"||s==="conflict");}
+async function cloudReq(payload){
+  const ctrl=new AbortController(),to=setTimeout(()=>ctrl.abort(),12000);
+  try{
+    const res=await fetch(cloud.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload),redirect:"follow",signal:ctrl.signal});
+    if(!res.ok)throw new Error("HTTP "+res.status);
+    return await res.json();
+  }finally{clearTimeout(to);}
+}
+function adoptCloud(r,fromConflict){
+  if(!r||!r.data)return;
+  installState(r.data);
+  if(S.drawer)delete S.drawer;
+  cloud.rev=r.rev;cloudDirty=false;saveCloudCfg();
+  try{store.set(S);}catch(e){}
+  cart=[];cartDiscount=0;
+  initAll();
+  setSync("idle",fromConflict?"他端末の更新と競合したため、サーバー側の内容を反映しました":null);
+}
+function schedulePush(){
+  if(!cloud.url)return;
+  cloudDirty=true;renderSyncBadge();if($("cloudStatusLine"))renderCloudStatus();
+  if(!cloudReady)return;
+  clearTimeout(pushTimer);pushTimer=setTimeout(cloudPushNow,1200);
+}
+async function cloudPushNow(){
+  if(!cloud.url||!cloudReady)return;
+  if(pushing){pushAgain=true;return;}   // 直列化:同時プッシュを禁止(自己競合の防止)
+  pushing=true;setSync("syncing");
+  try{
+    const r=await cloudReq({action:"save",baseRev:cloud.rev,data:S});
+    if(r&&r.ok){cloud.rev=r.rev;cloudDirty=false;saveCloudCfg();setSync("idle");}
+    else if(r&&r.conflict){
+      // 現場は1台運用。このレジのローカルを常に正とし、サーバーのrevに合わせて即再送する。
+      // (会計などの進行中操作は絶対に取り消さない)
+      cloud.rev=r.rev;cloudDirty=true;pushAgain=true;
+    }
+    else setSync("error");
+  }catch(e){setSync("error");}
+  finally{
+    pushing=false;
+    if((pushAgain||cloudDirty)&&cloud.url&&cloudReady){pushAgain=false;setTimeout(cloudPushNow,200);}
+    else renderSyncBadge();
+  }
+}
+async function cloudInitialSync(){
+  if(!cloud.url){cloudReady=true;return;}
+  setSync("syncing");
+  try{
+    const r=await cloudReq({action:"load"});
+    if(r&&r.ok){
+      if(r.data){adoptCloud(r,false);}                 // サーバーを正として反映
+      else{cloudReady=true;cloudDirty=true;setSync("idle");schedulePush();} // 空サーバー→ローカルを初期投入
+    }else setSync("error");
+  }catch(e){setSync("error","クラウドに接続できませんでした。オフラインでも記録は端末に保存されます");}
+  cloudReady=true;
+  if(cloudDirty)schedulePush();
+  startPolling();
+}
+function startPolling(){
+  clearInterval(pollTimer);
+  if(!cloud.url)return;
+  pollTimer=setInterval(async()=>{
+    // 進行中の操作・未同期のローカル変更がある間は絶対に取り込まない(操作を邪魔しない)
+    if(!cloud.url||cloudDirty||pushing||busyEditing()||syncStatus==="syncing")return;
+    try{
+      const r=await cloudReq({action:"load"});
+      if(r&&r.ok&&r.data&&r.rev!==cloud.rev&&!cloudDirty&&!pushing&&!busyEditing())adoptCloud(r,false);
+    }catch(e){/* 一時的なエラーは無視(次回ポーリングで復帰) */}
+  },15000);
+}
+$("cloudConnect").onclick=()=>{
+  const u=$("cloudUrlInput").value.trim();
+  if(!/^https:\/\/script\.google\.com\/macros\/.+\/exec\b/.test(u)){toast("GASの /exec で終わるURLを貼り付けてください",true);return;}
+  cloud.url=u;cloud.rev=0;cloudReady=false;cloudDirty=false;saveCloudCfg();renderSyncBadge();
+  toast("クラウドに接続しています…");
+  if(MULTI_DEVICE){mdInit(u);mdReady=false;mdInitialSync();} else cloudInitialSync();
+};
+$("cloudSyncNow").onclick=async()=>{
+  if(!cloud.url){toast("先に接続してください",true);return;}
+  if(MULTI_DEVICE){
+    if(mdHasDirty())await mdPushNow();
+    else{setSync("syncing");try{const res=await mdProvider.pull(mdCursor);if(res&&res.ok){mergeWithProtections(res.records||[]);if(res.cursor>mdCursor)mdCursor=res.cursor;mdSaveMeta();setSync("idle");}else setSync("error");}catch(e){setSync("error");}}
+    return;
+  }
+  if(cloudDirty||pushing){await cloudPushNow();}
+  else{
+    setSync("syncing");
+    try{const r=await cloudReq({action:"load"});if(r&&r.ok&&r.data&&r.rev!==cloud.rev&&!busyEditing()&&!cloudDirty&&!pushing)adoptCloud(r,false);else setSync("idle");}
+    catch(e){setSync("error");}
+  }
+};
+$("cloudDisconnect").onclick=()=>{
+  if(!cloud.url){toast("接続していません");return;}
+  confirmDlg("同期を解除","この端末をクラウド同期から切り離します(クラウド上のデータは残ります)。","解除する",()=>{
+    cloud={url:"",rev:0};cloudReady=false;cloudDirty=false;clearInterval(pollTimer);clearTimeout(pushTimer);saveCloudCfg();
+    mdProvider=null;mdReady=false;clearInterval(mdPollTimer);clearTimeout(mdPushTimer);
+    setSync("off");renderSyncBadge();if($("cloudUrlInput"))$("cloudUrlInput").value="";
+  });
+};
+
+/* ═══════════ マルチ端末同期プリミティブ(records/seq) ─ Chunk2: 定義のみ(Chunk3で結線) ═══════════ */
+/* type → S内のコレクションキー。setting は単一(id="settings") */
+const REC_COLL={setting:null,staff:"staff",product:"products",member:"members",session:"sessions"};
+/* 状態 s の全エンティティを records[](エンベロープ) に直列化 */
+function recordsFromState(s){
+  const recs=[];
+  const add=(type,e)=>recs.push({id:e.id,type,seq:e.seq||0,ownerDeviceId:e.ownerDeviceId||null,clientUpdatedAt:e.updatedAt||0,deletedAt:e.deletedAt||null,payload:e});
+  if(s.settings){if(!s.settings.id)s.settings.id="settings";add("setting",s.settings);}
+  (s.staff||[]).forEach(e=>add("staff",e));
+  (s.products||[]).forEach(e=>add("product",e));
+  (s.members||[]).forEach(e=>add("member",e));
+  (s.sessions||[]).forEach(e=>add("session",e));
+  return recs;
+}
+/* 受信 records を状態 s にマージ(seq後勝ち・id upsert・トゥームストーンはpayload内deletedAtで保持) */
+function mergeRecords(s,records){
+  let applied=0;
+  for(const rec of (records||[])){
+    if(rec.type==="setting"){
+      if(s.settings&&(s.settings.seq||0)>=rec.seq)continue;
+      s.settings=Object.assign({},rec.payload,{seq:rec.seq});applied++;continue;
+    }
+    const key=REC_COLL[rec.type];if(!key)continue;
+    if(!Array.isArray(s[key]))s[key]=[];
+    const arr=s[key],i=arr.findIndex(e=>e.id===rec.id);
+    if(i<0){arr.push(Object.assign({},rec.payload,{seq:rec.seq}));applied++;}
+    else if((arr[i].seq||0)<rec.seq){arr[i]=Object.assign({},rec.payload,{seq:rec.seq});applied++;}
+  }
+  return applied;
+}
+/* SyncProvider(GAS実装): push=pull兼用。text/plain POST でCORSプリフライト回避 */
+function makeGasProvider(url){
+  async function req(payload){
+    const res=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload),redirect:"follow"});
+    if(!res.ok)throw new Error("HTTP "+res.status);
+    return res.json();
+  }
+  return{ pull:(since)=>req({action:"pull",since}), push:(deviceId,since,records)=>req({action:"push",deviceId,since,records}) };
+}
+
+/* ═══════════ マルチ端末同期エンジン(Chunk3: records/seq を実アプリに結線) ═══════════ */
+/* touch-on-write は「内容シグネチャ差分」で検出(各mutation箇所を無改修に保つ) */
+const MD_KEY="cash-register-pro-md-v1"; // 端末ローカル: {cursor, sig}
+let mdProvider=null, mdCursor=0, mdSyncedSig={}, mdLastSync=0;
+let mdPushing=false, mdPushAgain=false, mdPushTimer=null, mdPollTimer=null, mdReady=false;
+function mdSig(payload){return JSON.stringify(payload,(k,v)=>(k==="seq"||k==="updatedAt"||k==="_dirty")?undefined:v);}
+function mdLoadMeta(){try{const o=JSON.parse(localStorage.getItem(MD_KEY)||"{}");mdCursor=o.cursor||0;mdSyncedSig=o.sig||{};}catch(e){mdCursor=0;mdSyncedSig={};}}
+function mdSaveMeta(){try{localStorage.setItem(MD_KEY,JSON.stringify({cursor:mdCursor,sig:mdSyncedSig}));}catch(e){}}
+function mdInit(url){mdProvider=url?makeGasProvider(url):null;mdLoadMeta();}
+function mdCurrentSig(id,type){let e=null;if(type==="setting")e=S.settings;else{const key=REC_COLL[type];if(key&&Array.isArray(S[key]))e=S[key].find(x=>x.id===id);}return e?mdSig(e):null;}
+/* 未同期(内容がsyncedSigと異なる/未登録)のレコードだけ抽出。updatedAtを更新して返す */
+function mdDirtyRecords(){
+  const out=[];
+  recordsFromState(S).forEach(r=>{const sig=mdSig(r.payload);if(mdSyncedSig[r.id]!==sig){r.payload.updatedAt=Date.now();out.push({id:r.id,type:r.type,seq:r.payload.seq||0,ownerDeviceId:r.payload.ownerDeviceId||D.deviceId,clientUpdatedAt:r.payload.updatedAt,deletedAt:r.payload.deletedAt||null,payload:r.payload,__sig:sig});}});
+  return out;
+}
+function mdHasDirty(){return mdDirtyRecords().length>0;}
+function mdSchedulePush(){if(!mdProvider)return;renderSyncBadge();if(!mdReady)return;clearTimeout(mdPushTimer);mdPushTimer=setTimeout(mdPushNow,1200);}
+/* 受信recordsを保護付きでマージ: 自分の営業中セッション/未同期ローカル変更は上書きしない */
+function mergeWithProtections(records){
+  mdLastSync=Date.now();
+  if(!records||!records.length)return 0;
+  const filtered=records.filter(r=>{
+    if(r.type==="session"&&r.payload&&r.payload.ownerDeviceId===D.deviceId&&r.payload.status==="open")return false; // 自分の営業中は守る
+    if(mdSyncedSig[r.id]!==undefined){const cur=mdCurrentSig(r.id,r.type);if(cur!==null&&cur!==mdSyncedSig[r.id])return false;} // ローカルにdirty→守る
+    return true;
+  });
+  const n=mergeRecords(S,filtered);
+  filtered.forEach(r=>{mdSyncedSig[r.id]=mdSig(r.payload);});
+  if(n>0){try{store.set(S);}catch(e){}mdSaveMeta();renderAfterMerge();}
+  return n;
+}
+function renderAfterMerge(){
+  renderHeader();renderSyncBadge();
+  if($("modalOv").classList.contains("show"))return; // モーダル(会計)中は再描画せず操作優先
+  const active=document.querySelector(".tab-page.active");if(!active)return;
+  ({"tab-report":renderReport,"tab-history":renderHistory,"tab-collect":renderCollect,"tab-products":renderProductManage,"tab-cash":renderCash,"tab-pos":renderPOS}[active.id]||function(){})();
+}
+async function mdPushNow(){
+  if(!mdProvider||!mdReady)return;
+  if(mdPushing){mdPushAgain=true;return;}
+  const dirty=mdDirtyRecords();
+  if(!dirty.length){setSync("idle");return;}
+  mdPushing=true;setSync("syncing");
+  try{
+    const res=await mdProvider.push(D.deviceId,mdCursor,dirty.map(d=>({id:d.id,type:d.type,seq:d.seq,ownerDeviceId:d.ownerDeviceId,clientUpdatedAt:d.clientUpdatedAt,deletedAt:d.deletedAt,payload:d.payload})));
+    if(res&&res.ok){
+      const seqById={};(res.applied||[]).forEach(a=>seqById[a.id]=a.seq);
+      dirty.forEach(d=>{if(seqById[d.id]!=null&&d.payload)d.payload.seq=seqById[d.id];mdSyncedSig[d.id]=d.__sig;});
+      mergeWithProtections(res.serverChanges||[]);
+      if(res.cursor>mdCursor)mdCursor=res.cursor;
+      mdSaveMeta();try{store.set(S);}catch(e){}
+      setSync("idle");
+    }else setSync("error");
+  }catch(e){setSync("error");}
+  finally{mdPushing=false;if(mdPushAgain){mdPushAgain=false;if(mdProvider)setTimeout(mdPushNow,200);}else if(mdHasDirty()){setTimeout(mdPushNow,200);}else renderSyncBadge();}
+}
+async function mdInitialSync(){
+  if(!mdProvider){mdReady=true;return;}
+  setSync("syncing");
+  try{
+    const res=await mdProvider.pull(mdCursor);
+    if(res&&res.ok){mergeWithProtections(res.records||[]);if(res.cursor>mdCursor)mdCursor=res.cursor;mdSaveMeta();setSync("idle");}
+    else setSync("error");
+  }catch(e){setSync("error","クラウドに接続できませんでした。オフラインでも端末に保存されます");}
+  mdReady=true;
+  if(mdHasDirty())mdSchedulePush();
+  mdStartPolling();
+}
+function mdStartPolling(){
+  clearInterval(mdPollTimer);
+  if(!mdProvider)return;
+  mdPollTimer=setInterval(async()=>{
+    if(!mdProvider||mdPushing||busyEditing()||mdHasDirty())return; // 会計中・未同期中は取り込まない
+    try{const res=await mdProvider.pull(mdCursor);if(res&&res.ok){mergeWithProtections(res.records||[]);if(res.cursor>mdCursor)mdCursor=res.cursor;mdSaveMeta();}}catch(e){}
+  },3000);
+}
+
+/* ═══════════ 初期化 ═══════════ */
+function initAll(){
+  hydrateIcons();
+  renderHeader();renderPOS();renderCollect();renderProductManage();renderSettings();
+  renderSyncBadge();
+  if(document.querySelector("#tab-cash.active"))renderCash();
+}
+/* 離脱ガード:営業中/カートに商品がある状態での誤操作(閉じる・リロード)を防止 */
+window.addEventListener("beforeunload",e=>{
+  if(S.session||cart.length){e.preventDefault();e.returnValue="";}
+});
+/* 複数タブ検出:別タブでデータが更新されたら警告(競合による記録喪失を防止) */
+window.addEventListener("storage",e=>{
+  if(e.key===STORE_KEY&&e.newValue){toast("別のタブ/ウィンドウでデータが更新されました。操作は1つのタブに統一してください",true);}
+});
+if(!store.persistent)$("storageWarn").style.display="flex";
+initAll();
+if(MULTI_DEVICE){mdInit(cloud.url);mdInitialSync();} // マルチ端末: records/seq エンジン
+else cloudInitialSync(); // 単一端末: 従来のクラウド同期
+/* スタッフ登録済みで担当者未設定なら起動時にログインを促す(未登録なら何もしない) */
+(function(){const st=(S.staff||[]).filter(s=>!s.deletedAt);if(st.length&&(D.operatorNo==null||!st.some(s=>s.no===D.operatorNo)))openLogin();})();
+</script>
+</body>
+</html>
